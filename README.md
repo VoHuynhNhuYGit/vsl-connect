@@ -282,9 +282,9 @@ Trang **Giao tiếp** hỗ trợ phòng công khai/riêng tư tối đa 6 ngư�
 
 Trước khi sửa mã nguồn:
 
-1. Đọc `rules.md` và các tài liệu liên quan trong `docs/`.
+1. Đọc `AGENTS.md`, các rule liên quan theo bảng routing và tài liệu cần thiết trong `docs/`. `rules.md` là tài liệu legacy.
 2. Kiểm tra cấu trúc và chức năng hiện có.
-3. Nêu kế hoạch thay đổi và phạm vi ảnh hưởng.
+3. Phân tích phạm vi và lập kế hoạch tương ứng với độ phức tạp của thay đổi.
 4. Triển khai theo từng module, tái sử dụng component.
 5. Chạy kiểm thử/build khả dụng và báo cáo kết quả thực tế.
 6. Không tự ý đổi stack, xóa tính năng, tạo dữ liệu VSL không kiểm chứng hoặc công bố AI đã hoạt động khi chưa có model.
