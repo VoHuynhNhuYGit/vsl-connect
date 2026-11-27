@@ -189,7 +189,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Truy cập giao diện tại `http://localhost:8080` và tài liệu API tại `http://localhost:8000/docs`. Có thể kiểm tra kết nối database tại `http://localhost:8000/health/ready`. Compose đợi MySQL sẵn sàng và chạy Alembic trước khi khởi động backend. Cơ sở dữ liệu ban đầu trống; khóa học và từ điển sẽ hiển thị nội dung đã xuất bản khi được thêm vào database.
+Truy cập giao diện tại `http://localhost:5173` và tài liệu API tại `http://localhost:8000/docs`. Có thể kiểm tra kết nối database tại `http://localhost:8000/health/ready`. Compose đợi MySQL sẵn sàng và chạy Alembic trước khi khởi động backend. Cơ sở dữ liệu ban đầu trống; khóa học và từ điển sẽ hiển thị nội dung đã xuất bản khi được thêm vào database.
 
 ### Xem database bằng giao diện
 
