@@ -16,12 +16,19 @@ class GestureLSTM(nn.Module):
         num_layers: int = 2,
         num_classes: int = 101,
         dropout: float = 0.2,
+        bidirectional: bool = False,
+        use_attention: bool = False,
+        attention_dim: int = 32,
+        classifier_dropout: float | None = None,
     ):
         super(GestureLSTM, self).__init__()
         self.input_size = input_size
         self.hidden_size = hidden_size
         self.num_layers = num_layers
         self.num_classes = num_classes
+        self.bidirectional = bidirectional
+        self.use_attention = use_attention
+        self.attention_dim = attention_dim
 
         self.lstm = nn.LSTM(
             input_size=input_size,
@@ -29,10 +36,22 @@ class GestureLSTM(nn.Module):
             num_layers=num_layers,
             batch_first=True,
             dropout=dropout if num_layers > 1 else 0.0,
+            bidirectional=bidirectional,
         )
+        lstm_out_dim = hidden_size * (2 if bidirectional else 1)
+
+        if use_attention:
+            self.attention = nn.Sequential(
+                nn.Linear(lstm_out_dim, attention_dim),
+                nn.Tanh(),
+                nn.Linear(attention_dim, 1),
+            )
+            self.attention_gate = nn.Parameter(torch.tensor(0.0))
+
+        cls_dropout = dropout if classifier_dropout is None else classifier_dropout
         self.classifier = nn.Sequential(
-            nn.Dropout(dropout),
-            nn.Linear(hidden_size, num_classes),
+            nn.Dropout(cls_dropout),
+            nn.Linear(lstm_out_dim, num_classes),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -40,7 +59,14 @@ class GestureLSTM(nn.Module):
         out, _ = self.lstm(x)
         # Lấy hidden state ở time step cuối cùng
         last_step_out = out[:, -1, :]
-        logits = self.classifier(last_step_out)
+        if self.use_attention:
+            attn_weights = torch.softmax(self.attention(out), dim=1)
+            attn_context = torch.sum(attn_weights * out, dim=1)
+            gate = torch.sigmoid(self.attention_gate)
+            features = (1.0 - gate) * last_step_out + gate * attn_context
+        else:
+            features = last_step_out
+        logits = self.classifier(features)
         return logits
 
 
@@ -55,25 +81,56 @@ class GestureClassifier:
         state_dict = checkpoint.get("model_state_dict", checkpoint)
         classifier_weight = state_dict.get("classifier.1.weight")
 
-        # Xác định linh hoạt input_size, hidden_size, num_layers, num_classes, seq_len từ checkpoint
+        # Xác định linh hoạt bidirectional, input_size, hidden_size, num_layers, num_classes, seq_len
+        if "bidirectional" in checkpoint and checkpoint["bidirectional"] is not None:
+            self.bidirectional = bool(checkpoint["bidirectional"])
+        else:
+            self.bidirectional = any(k.endswith("_reverse") for k in state_dict.keys())
+        dir_mult = 2 if self.bidirectional else 1
+
         self.input_size = int(
             checkpoint.get("input_size")
-            or (state_dict.get("lstm.weight_ih_l0").shape[1] if "lstm.weight_ih_l0" in state_dict else 126)
+            or (state_dict["lstm.weight_ih_l0"].shape[1] if "lstm.weight_ih_l0" in state_dict else 126)
         )
-        self.hidden_size = int(
-            checkpoint.get("hidden_size")
-            or (classifier_weight.shape[1] if classifier_weight is not None else 128)
-        )
-        self.seq_len = int(checkpoint.get("seq_len", 60))
+        if "hidden_size" in checkpoint and checkpoint["hidden_size"] is not None:
+            self.hidden_size = int(checkpoint["hidden_size"])
+        elif classifier_weight is not None:
+            self.hidden_size = int(classifier_weight.shape[1] // dir_mult)
+        else:
+            self.hidden_size = 128
+
+        self.seq_len = int(checkpoint.get("seq_len") or 60)
         self.num_classes = int(
-            classifier_weight.shape[0] if classifier_weight is not None else len(checkpoint.get("labels", [])) or 101
+            classifier_weight.shape[0]
+            if classifier_weight is not None
+            else (checkpoint.get("num_classes") or len(checkpoint.get("labels", [])) or 101)
         )
 
-        if "num_layers" in checkpoint:
+        if "num_layers" in checkpoint and checkpoint["num_layers"] is not None:
             self.num_layers = int(checkpoint["num_layers"])
         else:
-            layer_keys = [k for k in state_dict.keys() if k.startswith("lstm.weight_ih_l")]
+            layer_keys = [
+                k for k in state_dict.keys()
+                if k.startswith("lstm.weight_ih_l") and not k.endswith("_reverse")
+            ]
             self.num_layers = len(layer_keys) if layer_keys else 2
+
+        self.dropout = float(checkpoint.get("lstm_dropout", checkpoint.get("dropout", 0.2)))
+        self.classifier_dropout = float(
+            checkpoint.get("classifier_dropout", checkpoint.get("dropout", 0.2))
+        )
+
+        if "use_attention" in checkpoint and checkpoint["use_attention"] is not None:
+            self.use_attention = bool(checkpoint["use_attention"])
+        else:
+            self.use_attention = "attention.0.weight" in state_dict
+
+        if "attention_dim" in checkpoint and checkpoint["attention_dim"] is not None:
+            self.attention_dim = int(checkpoint["attention_dim"])
+        elif "attention.0.weight" in state_dict:
+            self.attention_dim = int(state_dict["attention.0.weight"].shape[0])
+        else:
+            self.attention_dim = 32
 
         # 2. Load Label Map & Giải mã nhãn
         ckpt_labels = checkpoint.get("labels")
@@ -125,18 +182,26 @@ class GestureClassifier:
             hidden_size=self.hidden_size,
             num_layers=self.num_layers,
             num_classes=self.num_classes,
+            dropout=self.dropout,
+            bidirectional=self.bidirectional,
+            use_attention=self.use_attention,
+            attention_dim=self.attention_dim,
+            classifier_dropout=self.classifier_dropout,
         )
         self.model.load_state_dict(state_dict)
         self.model.to(self.device)
         self.model.eval()
 
         logger.info(
-            "Loaded gesture classifier: seq_len=%d input_size=%d hidden_size=%d layers=%d classes=%d",
+            "Loaded gesture classifier: seq_len=%d input_size=%d hidden_size=%d layers=%d classes=%d bidirectional=%s use_attention=%s attention_dim=%d",
             self.seq_len,
             self.input_size,
             self.hidden_size,
             self.num_layers,
             self.num_classes,
+            self.bidirectional,
+            self.use_attention,
+            self.attention_dim,
         )
 
     def preprocess(self, sequence: np.ndarray) -> torch.Tensor:
