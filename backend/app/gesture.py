@@ -1,10 +1,12 @@
+from collections import deque
 import base64
 import logging
 import os
 import shutil
 import subprocess
 import tempfile
-from time import perf_counter
+from threading import Lock
+from time import monotonic, perf_counter
 from pathlib import Path
 from typing import Any, List, Optional
 
@@ -29,9 +31,92 @@ GESTURE_DEBUG = os.getenv("GESTURE_DEBUG", "false").lower() in {"1", "true", "ye
 MAX_VIDEO_BYTES = 50 * 1024 * 1024
 UPLOAD_CHUNK_SIZE = 1024 * 1024
 ALLOWED_VIDEO_SUFFIXES = {".mp4", ".m4v", ".webm", ".mov", ".ogv", ".ogg"}
-# Ngưỡng tin cậy nhận diện: mặc định 0.42 theo yêu cầu đồng bộ Video Upload và Camera
-CONFIDENCE_THRESHOLD = float(os.getenv("GESTURE_CONFIDENCE_THRESHOLD", "0.42"))
+# Ngưỡng tin cậy nhận diện: mặc định 0.50 (phù hợp với model train bằng label_smoothing=0.05)
+CONFIDENCE_THRESHOLD = float(os.getenv("GESTURE_CONFIDENCE_THRESHOLD", "0.50"))
 MIN_HAND_FRAMES = 6
+
+
+class TemporalPredictionSmoother:
+    """Bộ lọc làm mượt kết quả theo thời gian cho luồng camera realtime, tránh nhảy chữ liên tục."""
+
+    def __init__(self, window_size: int = 4, min_hits: int = 2, ttl_seconds: float = 2.5):
+        self._window: deque[tuple[float, str, str, float]] = deque(maxlen=window_size)
+        self._min_hits = min_hits
+        self._ttl_seconds = ttl_seconds
+        self._lock = Lock()
+        self._last_emitted: tuple[str, str, float] | None = None
+        self._miss_streak = 0
+
+    def update(self, pred: dict[str, Any]) -> dict[str, Any]:
+        now = monotonic()
+        label_id = str(pred.get("label_id", "-1"))
+        label_name = str(pred.get("label_name", "Không phát hiện ký hiệu"))
+        confidence = float(pred.get("confidence", 0.0))
+
+        with self._lock:
+            if self._window and (now - self._window[-1][0]) > self._ttl_seconds:
+                self._window.clear()
+                self._last_emitted = None
+                self._miss_streak = 0
+
+            self._window.append((now, label_id, label_name, confidence))
+
+            if label_id == "-1":
+                self._miss_streak += 1
+                if self._miss_streak == 1 and self._last_emitted is not None:
+                    prev_id, prev_name, prev_conf = self._last_emitted
+                    return {
+                        "label_id": prev_id,
+                        "label_name": prev_name,
+                        "confidence": round(prev_conf, 4),
+                    }
+                self._last_emitted = None
+                return {
+                    "label_id": "-1",
+                    "label_name": label_name,
+                    "confidence": round(confidence, 4),
+                }
+
+            self._miss_streak = 0
+            counts: dict[str, list[tuple[str, float]]] = {}
+            for _, lid, lname, lconf in self._window:
+                if lid != "-1":
+                    counts.setdefault(lid, []).append((lname, lconf))
+
+            current_hits = counts.get(label_id, [])
+            # Nếu chưa có nhãn đang giữ, hoặc nhãn mới lặp lại >= min_hits, hoặc độ tin cậy đủ cao (>= 0.70):
+            # phát ra ngay để không bị nuốt mất lần dự đoán đầu tiên của mỗi cử chỉ.
+            if (
+                self._last_emitted is None
+                or len(current_hits) >= self._min_hits
+                or confidence >= 0.70
+            ):
+                avg_conf = sum(c for _, c in current_hits) / len(current_hits)
+                self._last_emitted = (label_id, label_name, avg_conf)
+                return {
+                    "label_id": label_id,
+                    "label_name": label_name,
+                    "confidence": round(avg_conf, 4),
+                }
+
+            # Nếu đang giữ một nhãn ổn định khác trong cửa sổ, giữ nguyên 1 nhịp để chống nhảy chữ
+            prev_id, prev_name, prev_conf = self._last_emitted
+            if len(counts.get(prev_id, [])) >= self._min_hits:
+                return {
+                    "label_id": prev_id,
+                    "label_name": prev_name,
+                    "confidence": round(prev_conf, 4),
+                }
+
+            self._last_emitted = (label_id, label_name, confidence)
+            return {
+                "label_id": label_id,
+                "label_name": label_name,
+                "confidence": round(confidence, 4),
+            }
+
+
+camera_prediction_smoother = TemporalPredictionSmoother()
 
 class GesturePredictRequest(BaseModel):
     # Nhận vào mảng 2 chiều: 60 frames, mỗi frame gồm 126 điểm landmarks
@@ -360,13 +445,13 @@ def align_spatial_hands(sequence: np.ndarray) -> tuple[np.ndarray, str]:
 
             if s1_active and not s2_active:
                 wrist_x = float(aligned[t, 0])
-                pts = aligned[t, :63]
+                pts = aligned[t, :63].copy()
             elif s2_active and not s1_active:
                 wrist_x = float(aligned[t, 63])
-                pts = aligned[t, 63:126]
+                pts = aligned[t, 63:126].copy()
             elif s1_active and s2_active:
                 wrist_x = float(aligned[t, 63]) if aligned[t, 63] < 0.49 else float(aligned[t, 0])
-                pts = aligned[t, 63:126] if aligned[t, 63] < 0.49 else aligned[t, :63]
+                pts = (aligned[t, 63:126] if aligned[t, 63] < 0.49 else aligned[t, :63]).copy()
             else:
                 wrist_x = None
                 pts = None
@@ -475,8 +560,9 @@ def shared_inference_pipeline(
         gap_filled = clean_frames
 
     # 4. Static Frame Trimming: Loại bỏ các frame đứng yên (displacement < 0.006) ở đầu và cuối chuỗi
+    min_trim_frames = min(len(gap_filled), max(min_hand_frames, 12))
     trimmed, drop_front, drop_back = trim_static_boundary_frames(
-        gap_filled, min_displacement=0.006, min_remaining_frames=min_hand_frames
+        gap_filled, min_displacement=0.006, min_remaining_frames=min_trim_frames
     )
 
     # 5. Co giãn tuyến tính về đúng 60 frames (TUYỆT ĐỐI KHÔNG zero-padding)
@@ -577,9 +663,9 @@ def extract_video_raw_sequence(video_path: Path) -> tuple[np.ndarray, int, int, 
         with mp_hands.Hands(
             static_image_mode=False,
             max_num_hands=2,
-            model_complexity=0,
-            min_detection_confidence=0.3,
-            min_tracking_confidence=0.3,
+            model_complexity=1,
+            min_detection_confidence=0.5,
+            min_tracking_confidence=0.5,
         ) as hands:
             while True:
                 ret, frame = cap.read()
@@ -664,9 +750,9 @@ def process_camera_frames(frames: list[np.ndarray], source_name: str = "Camera")
     with mp_hands.Hands(
         static_image_mode=False,
         max_num_hands=2,
-        model_complexity=0,
-        min_detection_confidence=0.3,
-        min_tracking_confidence=0.3,
+        model_complexity=1,
+        min_detection_confidence=0.5,
+        min_tracking_confidence=0.5,
     ) as hands:
         for frame in frames:
             if frame is None or frame.size == 0:
@@ -705,11 +791,14 @@ def process_camera_frames(frames: list[np.ndarray], source_name: str = "Camera")
     logger.info(log_line.strip())
     print(log_line)
 
-    return {
+    raw_output = {
         "label_id": str(result["label_id"]),
         "label_name": str(result["label_name"]),
         "confidence": round(float(result["confidence"]), 4),
     }
+    if source_name == "Webcam Frame-Stream":
+        return camera_prediction_smoother.update(raw_output)
+    return raw_output
 
 
 @router.post(
@@ -859,10 +948,11 @@ def predict_gesture(payload: GesturePredictRequest, response: Response):
         print(log_line)
         logger.info(log_line.strip())
 
+        smoothed = camera_prediction_smoother.update(result)
         return {
-            "label_id": str(result["label_id"]),
-            "label_name": str(result["label_name"]),
-            "confidence": round(float(result["confidence"]), 4),
+            "label_id": str(smoothed["label_id"]),
+            "label_name": str(smoothed["label_name"]),
+            "confidence": round(float(smoothed["confidence"]), 4),
         }
     except Exception as e:
         logger.exception("Lỗi trong quá trình suy luận mô hình Camera")
