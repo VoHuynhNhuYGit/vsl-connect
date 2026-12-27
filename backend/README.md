@@ -29,6 +29,16 @@ API công khai hiện có:
 - `GET /api/v1/signs` và `GET /api/v1/signs/{id}`. Danh sách hỗ trợ `q` và `region`.
 - Các danh sách hỗ trợ `limit` (1–100, mặc định 20) và `offset` (mặc định 0). Chỉ nội dung đã xuất bản được trả về; một bài học còn cần khóa học tương ứng được xuất bản.
 
+## Nhận diện một ký hiệu từ video
+
+Với mô hình Hands 126, `POST /api/v1/gesture/predict/video` và `POST /api/v1/gesture/video/predict` nhận tệp trong trường `video_file`. Khi thấy hai tay, backend đặt tay có tọa độ X cổ tay lớn hơn vào 63 giá trị đầu. Nếu cả clip chỉ thấy một tay tại mỗi thời điểm, vị trí trung bình của cổ tay quyết định thứ tự cho cả clip. Cách xếp này có thể đổi chỗ hai tay khi chúng bắt chéo.
+
+Backend yêu cầu ít nhất 6 khung hình thực sự có tay, bỏ phần trống đầu và cuối, rồi lấy mẫu một lần về 60 bước. Backend chỉ nội suy khoảng mất toàn bộ tay dài tối đa 4 khung khi các vị trí tay hiện diện ở hai đầu khoảng trống trùng nhau. Các bước này chỉ áp dụng cho video tải lên. Camera và chuỗi tọa độ gửi tới `/predict` vẫn giữ quy ước tay của bên gửi.
+
+Khi kiểm tra thay đổi nhận diện, hãy so sánh cùng các tệp video có nhãn đúng qua API tải lên. Thử thêm clip có khoảng nghỉ và động tác bắt chéo tay. Kiểm thử chỉ dùng tọa độ có sẵn không đánh giá được việc phát hiện tay trong ảnh.
+
+## Kiểm thử
+
 Chạy kiểm thử từ thư mục `backend`:
 
 ```powershell
