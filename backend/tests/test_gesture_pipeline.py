@@ -68,3 +68,20 @@ def test_video_uses_reported_handedness_and_xyz_not_screen_position():
             multi_handedness=[categories[i] for i in order]))
         assert valid
         np.testing.assert_allclose(points[60:66], [.2, 20/21, -.1, .9, 0, -.1])
+
+
+def test_align_spatial_hands_fixes_swapped_left_right_slots():
+    # Swapped 1-hand sequence placed in slot 0 with wrist_x < 0.49 moves to slot 1
+    seq_one = np.zeros((10, 126), dtype=np.float32)
+    seq_one[:, 0] = 0.35
+    aligned_one = gesture.align_spatial_hands(seq_one)
+    assert np.all(aligned_one[:, :63] == 0)
+    np.testing.assert_allclose(aligned_one[:, 63], 0.35)
+
+    # Swapped 2-hand sequence places screen-right (>=0.49) in slot 0 and screen-left (<0.49) in slot 1
+    seq_two = np.zeros((10, 126), dtype=np.float32)
+    seq_two[:, 0] = 0.35
+    seq_two[:, 63] = 0.65
+    aligned_two = gesture.align_spatial_hands(seq_two)
+    np.testing.assert_allclose(aligned_two[:, 0], 0.65)
+    np.testing.assert_allclose(aligned_two[:, 63], 0.35)

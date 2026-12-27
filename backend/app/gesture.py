@@ -236,6 +236,82 @@ def extract_keypoints_from_image(image_bgr: np.ndarray, detector) -> tuple[np.nd
     return extract_holistic_from_mediapipe(results)
 
 
+def _interpolate_missing_hand_gaps(sequence: np.ndarray, max_gap: int = 4) -> np.ndarray:
+    """Linearly interpolate short 1..max_gap frame dropouts per hand slot."""
+    if len(sequence) < 3:
+        return sequence
+    out = sequence.copy()
+    for start_col, end_col in ((0, 63), (63, 126)):
+        present = np.where(np.abs(out[:, start_col:end_col]).sum(axis=1) > 1e-4)[0]
+        for idx in range(len(present) - 1):
+            prev_i, next_i = present[idx], present[idx + 1]
+            gap = next_i - prev_i - 1
+            if 1 <= gap <= max_gap:
+                prev_vals, next_vals = out[prev_i, start_col:end_col], out[next_i, start_col:end_col]
+                for step, frame_i in enumerate(range(prev_i + 1, next_i), start=1):
+                    alpha = step / (gap + 1)
+                    out[frame_i, start_col:end_col] = (1.0 - alpha) * prev_vals + alpha * next_vals
+    return out
+
+
+def align_spatial_hands(sequence: np.ndarray) -> np.ndarray:
+    """
+    Align 126-dim hand slots to match normalization.npz spatial convention:
+    - Slot 0 [0..62]  : screen-right hand (wrist_x >= 0.49, mean_x ~ 0.61)
+    - Slot 1 [63..125]: screen-left hand  (wrist_x <  0.49, mean_x ~ 0.36)
+    """
+    if len(sequence) == 0 or sequence.shape[1] < 126:
+        return sequence
+    aligned = sequence.copy()
+    h0 = np.abs(aligned[:, :63]).sum(axis=1) > 1e-4
+    h1 = np.abs(aligned[:, 63:126]).sum(axis=1) > 1e-4
+    total = int(np.sum(h0 | h1))
+    if total == 0:
+        return aligned
+
+    two_handed = int(np.sum(h0 & h1)) >= max(5, int(total * 0.15))
+    if not two_handed:
+        wrist_xs: list[float] = []
+        pts_per_frame: list[np.ndarray | None] = []
+        for t in range(len(aligned)):
+            if h0[t] and not h1[t]:
+                wrist_xs.append(float(aligned[t, 0]))
+                pts_per_frame.append(aligned[t, :63].copy())
+            elif h1[t] and not h0[t]:
+                wrist_xs.append(float(aligned[t, 63]))
+                pts_per_frame.append(aligned[t, 63:126].copy())
+            elif h0[t] and h1[t]:
+                use_h1 = aligned[t, 63] < 0.49
+                wrist_xs.append(float(aligned[t, 63] if use_h1 else aligned[t, 0]))
+                pts_per_frame.append((aligned[t, 63:126] if use_h1 else aligned[t, :63]).copy())
+            else:
+                pts_per_frame.append(None)
+
+        target_slot = 1 if (wrist_xs and float(np.mean(wrist_xs)) < 0.49) else 0
+        for t, pts in enumerate(pts_per_frame):
+            aligned[t, :126] = 0.0
+            if pts is not None:
+                if target_slot == 1:
+                    aligned[t, 63:126] = pts
+                else:
+                    aligned[t, :63] = pts
+        return aligned
+
+    for t in range(len(aligned)):
+        if h0[t] and h1[t]:
+            if aligned[t, 0] < aligned[t, 63]:
+                tmp = aligned[t, :63].copy()
+                aligned[t, :63] = aligned[t, 63:126]
+                aligned[t, 63:126] = tmp
+        elif h0[t] and not h1[t] and aligned[t, 0] < 0.49:
+            aligned[t, 63:126] = aligned[t, :63]
+            aligned[t, :63] = 0.0
+        elif h1[t] and not h0[t] and aligned[t, 63] >= 0.49:
+            aligned[t, :63] = aligned[t, 63:126]
+            aligned[t, 63:126] = 0.0
+    return aligned
+
+
 def shared_inference_pipeline(sequence: np.ndarray, *, input_stage: InputStage) -> dict:
     """Stateless prediction. The caller declares whether temporal sampling is complete."""
     classifier = get_classifier()
@@ -254,6 +330,7 @@ def shared_inference_pipeline(sequence: np.ndarray, *, input_stage: InputStage) 
 
     if input_stage == "raw":
         sequence = resample_sequence(sequence, classifier.seq_len)
+    sequence = align_spatial_hands(sequence)
     if ORIENTATION == "flipped":
         sequence = flip_sequence_mirror(sequence)
     prediction = classifier.predict(sequence)
@@ -364,9 +441,20 @@ def extract_video_raw_sequence(video_path: Path) -> tuple[np.ndarray, int, int, 
     return raw_array, total_frames, valid_hand_frames, video_meta
 
 
+def _trim_and_interpolate_raw(sequence: np.ndarray) -> np.ndarray:
+    """Trim leading/trailing no-hand frames and fill short 1-4 frame motion-blur gaps."""
+    if len(sequence) == 0:
+        return sequence
+    hand_indices = np.where(np.any(sequence[:, :126] != 0, axis=1))[0]
+    if len(hand_indices) < MIN_HAND_FRAMES:
+        return sequence
+    trimmed = sequence[hand_indices[0] : hand_indices[-1] + 1]
+    return _interpolate_missing_hand_gaps(trimmed, max_gap=4)
+
+
 def process_video_keypoints(video_path: Path) -> dict:
     sequence, _, _, _ = extract_video_raw_sequence(video_path)
-    return shared_inference_pipeline(sequence, input_stage="raw")
+    return shared_inference_pipeline(_trim_and_interpolate_raw(sequence), input_stage="raw")
 
 
 def process_camera_frames(frames: list[np.ndarray], source_name: str = "Camera") -> dict[str, Any]:
@@ -414,7 +502,7 @@ def process_camera_frames(frames: list[np.ndarray], source_name: str = "Camera")
             "top_predictions": [],
         }
 
-    return shared_inference_pipeline(np.asarray(all_frames, dtype=np.float32), input_stage="raw")
+    return shared_inference_pipeline(_trim_and_interpolate_raw(np.asarray(all_frames, dtype=np.float32)), input_stage="raw")
 
 
 @router.post(
