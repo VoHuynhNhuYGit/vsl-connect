@@ -38,6 +38,8 @@ ALLOWED_VIDEO_SUFFIXES = {".mp4", ".m4v", ".webm", ".mov", ".ogv", ".ogg"}
 # Ngưỡng tin cậy nhận diện: mặc định 0.50 (phù hợp với model train bằng label_smoothing=0.05)
 CONFIDENCE_THRESHOLD = float(os.getenv("GESTURE_CONFIDENCE_THRESHOLD", "0.50"))
 MIN_HAND_FRAMES = 6
+VIDEO_WRIST_SPLIT = 0.49  # Legacy Hands 126 convention, in normalized image coordinates.
+VIDEO_MAX_GAP = 4
 
 
 # Display mirroring is independent of the input orientation.
@@ -146,21 +148,38 @@ def flip_sequence_mirror(seq: np.ndarray) -> np.ndarray:
     return seq_flipped
 
 
+def _hand_points(hand) -> np.ndarray | None:
+    if len(hand.landmark) != 21:
+        return None
+    points = np.array([(p.x, p.y, p.z) for p in hand.landmark], dtype=np.float32)
+    return points.ravel() if np.isfinite(points).all() else None
+
+
 def extract_hands_from_mediapipe(results) -> tuple[np.ndarray, bool]:
     """Same MediaPipe image landmarks and reported handedness as the web client."""
     hands = np.zeros((2, 63), dtype=np.float32)
     scores = [-1.0, -1.0]
     for hand, info in zip(results.multi_hand_landmarks or (), results.multi_handedness or ()):
-        if not info.classification or len(hand.landmark) != 21:
+        if not info.classification:
             continue
         category = info.classification[0]
         slot = {"Left": 0, "Right": 1}.get(category.label)
         if slot is None or category.score <= scores[slot]:
             continue
-        points = np.array([(p.x, p.y, p.z) for p in hand.landmark], dtype=np.float32)
-        if np.isfinite(points).all():
-            hands[slot] = points.ravel()
+        points = _hand_points(hand)
+        if points is not None:
+            hands[slot] = points
             scores[slot] = category.score
+    return hands.ravel(), bool(hands.any())
+
+
+def extract_uploaded_hands(results) -> tuple[np.ndarray, bool]:
+    """Keep both detections even if MediaPipe assigns the same side twice."""
+    hands = np.zeros((2, 63), dtype=np.float32)
+    detected = [points for hand in results.multi_hand_landmarks or ()
+                if (points := _hand_points(hand)) is not None]
+    for slot, points in enumerate(detected[:2]):
+        hands[slot] = points
     return hands.ravel(), bool(hands.any())
 
 
@@ -216,7 +235,7 @@ def extract_holistic_from_mediapipe(results) -> tuple[np.ndarray, bool]:
     return np.concatenate([slot1, slot2, slot3]), has_hand
 
 
-def extract_keypoints_from_image(image_bgr: np.ndarray, detector) -> tuple[np.ndarray, bool]:
+def extract_keypoints_from_image(image_bgr: np.ndarray, detector, *, uploaded_video: bool = False) -> tuple[np.ndarray, bool]:
     """
     Chuẩn hóa kích thước khung hình (resize max_w=640, giữ aspect ratio),
     chuyển chuẩn BGR -> RGB và trích xuất keypoints qua MediaPipe (Hands 126 hoặc Holistic 177).
@@ -232,6 +251,8 @@ def extract_keypoints_from_image(image_bgr: np.ndarray, detector) -> tuple[np.nd
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     results = detector.process(rgb)
     if hasattr(results, "multi_hand_landmarks"):
+        if uploaded_video:
+            return extract_uploaded_hands(results)
         return extract_hands_from_mediapipe(results)
     return extract_holistic_from_mediapipe(results)
 
@@ -347,7 +368,7 @@ def extract_video_raw_sequence(video_path: Path) -> tuple[np.ndarray, int, int, 
                     break
                 total_frames += 1
 
-                frame_features, has_hand = extract_keypoints_from_image(frame, detector)
+                frame_features, has_hand = extract_keypoints_from_image(frame, detector, uploaded_video=True)
                 all_raw_frames.append(frame_features)
                 if has_hand:
                     valid_hand_frames += 1
@@ -364,8 +385,47 @@ def extract_video_raw_sequence(video_path: Path) -> tuple[np.ndarray, int, int, 
     return raw_array, total_frames, valid_hand_frames, video_meta
 
 
+def prepare_uploaded_hands(sequence: np.ndarray) -> np.ndarray:
+    """Prepare raw Hands 126 uploads before the shared, single resampling step."""
+    visible = np.any(sequence.reshape(-1, 2, 63) != 0, axis=2)
+    observed = np.flatnonzero(visible.any(axis=1))
+    # Interpolated frames must never count towards the minimum evidence.
+    if len(observed) < MIN_HAND_FRAMES:
+        return sequence[:0]
+
+    active = slice(observed[0], observed[-1] + 1)
+    frames = sequence[active].copy()
+    visible = visible[active]
+    observed = observed - observed[0]
+
+    # Uploaded Hands 126 clips historically put the larger wrist X first.
+    # A lone moving hand must not jump between slots when it crosses the centre.
+    both = visible.all(axis=1)
+    single = visible[:, 0] ^ visible[:, 1]
+    wrist_x = np.where(visible[:, 0], frames[:, 0], frames[:, 63])
+    if both.any():
+        first_slot = wrist_x >= VIDEO_WRIST_SPLIT
+    else:
+        first_slot = wrist_x[single].mean() >= VIDEO_WRIST_SPLIT
+    swap = (both & (frames[:, 0] < frames[:, 63])) | (single & (visible[:, 0] != first_slot))
+    hands = frames.reshape(-1, 2, 63)
+    hands[swap] = hands[swap, ::-1]
+    visible[swap] = visible[swap, ::-1]
+
+    # Fill only brief complete tracking losses with matching hands on both sides.
+    # Keep partial occlusions and longer pauses as observed.
+    gaps = np.diff(observed) - 1
+    for i in np.flatnonzero((gaps > 0) & (gaps <= VIDEO_MAX_GAP)):
+        left, right = observed[i:i + 2]
+        if np.array_equal(visible[left], visible[right]):
+            frames[left + 1:right] = np.linspace(frames[left], frames[right], right - left + 1)[1:-1]
+    return frames
+
+
 def process_video_keypoints(video_path: Path) -> dict:
     sequence, _, _, _ = extract_video_raw_sequence(video_path)
+    if sequence.shape[1] == 126:
+        sequence = prepare_uploaded_hands(sequence)
     return shared_inference_pipeline(sequence, input_stage="raw")
 
 
