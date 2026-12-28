@@ -10,6 +10,16 @@ Trong danh sách thành viên cuộc gọi, nhấn **Kết bạn** để gửi l
 
 Cả người tạo phòng và người nhận lời mời đều chọn camera và micro trên màn hình chuẩn bị rồi nhấn **Vào phòng**. Hai thiết bị mặc định tắt. Có thể bật/tắt camera, micro, giơ tay, ghim video, xem toàn màn hình và kết nối lại. Khi tắt thiết bị hoặc rời phòng, ứng dụng dừng track camera/micro.
 
+### Phụ đề trực tiếp
+
+- Bật micro rồi chọn **Giọng nói** để chia sẻ lời nói dưới dạng chữ. Trình duyệt có thể chuyển âm thanh tới dịch vụ nhận diện.
+- Bật camera rồi chọn **Ký hiệu tay** để chia sẻ từng ký hiệu trong bộ từ đã huấn luyện. Đưa trọn bàn tay vào hình và hạ tay giữa hai ký hiệu. Khung xương, cảnh báo chất lượng và độ tin cậy chỉ hiển thị trên máy của bạn. Phòng nhận phụ đề dạng chữ.
+- Khi bật nhận diện tay, ứng dụng ưu tiên 1280 × 720 ở 30 FPS cho camera tại máy và giữ giới hạn gửi WebRTC ở 20 FPS. Khả năng thực tế tùy thiết bị. Khi tắt nhận diện, ứng dụng yêu cầu khôi phục cấu hình camera trước đó.
+- Điểm khớp bàn tay được gửi tới `/api/v1/gesture/predict`. Phòng gọi dùng chung ngưỡng của máy chủ với camera luyện tập. Khi đang chờ kết quả, ứng dụng tiếp tục thu điểm khớp và giữ tối đa một động tác hoàn chỉnh mới nhất để gửi tiếp.
+- **Câu nói** hiện bị khóa vì chưa có mô hình nhận diện câu. Nút này chưa thu dữ liệu hay gửi yêu cầu.
+
+### Thu nhỏ và toàn màn hình
+
 Khi chuyển sang trang khác trong VSL Connect, cuộc gọi tiếp tục ở góc màn hình. Cửa sổ nhỏ có phụ đề, nút mở lại phòng, điều khiển camera/micro và nút rời phòng. Ở chế độ toàn màn hình, dòng phụ đề mới nhất nằm ở mép dưới video nếu người xem bật hiển thị phụ đề.
 
 Nút **Thu nhỏ video** mở cửa sổ Picture-in-Picture của trình duyệt khi có video thành viên đang phát. Chế độ này hiển thị video khi chuyển ứng dụng trên thiết bị hỗ trợ. Phụ đề hiển thị trong giao diện VSL Connect, gồm cả cửa sổ nhỏ trong trang và video toàn màn hình.

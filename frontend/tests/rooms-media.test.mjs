@@ -1,6 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { requestRoomDevice, startRoomDevices } from '../src/features/rooms/roomMedia.ts';
+import { enableSignCapture, requestRoomDevice, startRoomDevices } from '../src/features/rooms/roomMedia.ts';
+
+test('sign capture requests HD on the same track and restores its previous constraints', () => {
+  const calls = [];
+  const previous = { deviceId: { exact: 'camera-a' }, frameRate: { ideal: 20, max: 24 } };
+  const track = { readyState: 'live', getConstraints: () => previous,
+    async applyConstraints(value) { calls.push(value); } };
+  const restore = enableSignCapture(track);
+  assert.deepEqual(calls, [{ deviceId: previous.deviceId, width: { ideal: 1280 },
+    height: { ideal: 720 }, frameRate: { ideal: 30 } }]);
+  restore();
+  assert.deepEqual(calls[1], previous);
+});
+
+test('limited cameras retain their stream and ended tracks are left alone', async () => {
+  let attempts = 0;
+  const track = { readyState: 'live', getConstraints: () => ({}),
+    async applyConstraints() { attempts++; throw new DOMException('Unsupported', 'OverconstrainedError'); } };
+  const restore = enableSignCapture(track);
+  await new Promise(resolve => setImmediate(resolve));
+  track.readyState = 'ended';
+  restore();
+  enableSignCapture(track)();
+  assert.equal(attempts, 1);
+});
 
 function fakeDevices(rejectKind) {
   const calls = [];

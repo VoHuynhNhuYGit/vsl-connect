@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Icon } from '../../components/ui/Icon';
 import { useGestureDetection } from '../../hooks/useGestureDetection';
 import { createCaption, type RoomCaption } from './captions';
+import { enableSignCapture } from './roomMedia';
 
 type SpeechResult = { isFinal: boolean; 0: { transcript: string } };
 type Recognition = {
@@ -75,23 +77,26 @@ export function SpeechCaptions({ track, onCaption }: { track: MediaStreamTrack; 
   return <p role="status">{status}</p>;
 }
 
-export function SignCaptions({ video, track, onCaption }: {
+export function SignCaptions({ video, canvas, track, onCaption }: {
   video: RefObject<HTMLVideoElement>;
+  canvas: RefObject<HTMLCanvasElement>;
   track: MediaStreamTrack;
   onCaption: (caption: RoomCaption) => void;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
   const [startupError, setStartupError] = useState(false);
-  const { startDetection, stopDetection, prediction, detectionError, isDetecting } = useGestureDetection(video, canvas, false, .65);
+  const { startDetection, stopDetection, prediction, detectionError, isDetecting,
+    detectedHands, frameQuality, isPredicting } = useGestureDetection(video, canvas, false);
   const emitted = useRef<typeof prediction>(null);
   useEffect(() => {
     let cancelled = false;
+    const restoreCapture = enableSignCapture(track);
     const start = setTimeout(() => {
+      if (track.readyState !== 'live' || !track.enabled) return;
       void startDetection('camera').catch(() => { if (!cancelled) setStartupError(true); });
     }, 0);
     const end = () => { cancelled = true; clearTimeout(start); stopDetection(); };
     track.addEventListener('ended', end);
-    return () => { track.removeEventListener('ended', end); end(); };
+    return () => { track.removeEventListener('ended', end); end(); restoreCapture(); };
   }, [startDetection, stopDetection, track]);
   useEffect(() => {
     if (!prediction || prediction.label_id === '-1'
@@ -102,7 +107,19 @@ export function SignCaptions({ video, track, onCaption }: {
     if (caption) onCaption(caption);
   }, [prediction, track, onCaption]);
 
-  return <p role="status" className="room-caption-source-status">{startupError || detectionError
-    ? 'Nhận diện ký hiệu chưa sẵn sàng. Hãy kiểm tra kết nối rồi tắt và bật lại phụ đề ký hiệu.'
-    : isDetecting ? 'Đang nhận diện ký hiệu trong bộ từ hiện có.' : 'Đang tải bộ nhận diện ký hiệu…'}</p>;
+  if (startupError || detectionError) {
+    return <p role="status" className="room-caption-source-status">
+      Nhận diện ký hiệu bị gián đoạn. Hãy kiểm tra kết nối rồi tắt và bật lại phụ đề ký hiệu.
+    </p>;
+  }
+  return <div className="room-caption-source-status room-sign-feedback">
+    <p role="status">{!isDetecting ? 'Đang tải bộ nhận diện ký hiệu…'
+      : isPredicting ? 'Đang nhận diện ký hiệu…'
+      : detectedHands ? `Đang theo dõi ${detectedHands} bàn tay. Hạ tay giữa các ký hiệu để tách từ.`
+      : 'Đưa bàn tay vào khung hình để bắt đầu.'}</p>
+    {frameQuality?.warning && <p className="room-sign-warning"><Icon name="lightbulb" />{frameQuality.warning}</p>}
+    {prediction && <p>{prediction.label_id === '-1'
+      ? 'Chưa nhận ra ký hiệu. Hãy thử lại.'
+      : <>Kết quả gần nhất · <strong>{prediction.label_name}</strong> · Độ tin cậy {Math.round(prediction.confidence * 100)}%</>}</p>}
+  </div>;
 }

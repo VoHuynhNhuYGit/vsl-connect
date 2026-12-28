@@ -6,13 +6,14 @@ import type { Participant } from './roomApi';
 
 export type CaptionLine = RoomCaption & { senderId: string; id: number; expires: number };
 
-export function RoomCaptions({ lines, participants, selfId, audioTrack, videoTrack, video, show, onToggle, speech, sign, onSpeech, onSign, onCaption }: {
+export function RoomCaptions({ lines, participants, selfId, audioTrack, videoTrack, video, signCanvas, show, onToggle, speech, sign, onSpeech, onSign, onCaption }: {
   lines: CaptionLine[];
   participants: Participant[];
   selfId: string;
   audioTrack?: MediaStreamTrack;
   videoTrack?: MediaStreamTrack;
   video: RefObject<HTMLVideoElement>;
+  signCanvas: RefObject<HTMLCanvasElement>;
   show: boolean;
   onToggle: () => void;
   speech: boolean;
@@ -48,12 +49,15 @@ export function RoomCaptions({ lines, participants, selfId, audioTrack, videoTra
       <button type="button" className="room-caption-button" aria-pressed={sign} disabled={!videoTrack} onClick={onSign}>
         <Icon name="sign_language" /> Ký hiệu tay
       </button>
+      <button type="button" className="room-caption-button room-sentence-button" disabled>
+        <Icon name="short_text" /> Câu nói <span className="room-model-status">Chưa có mô hình</span>
+      </button>
     </div>
     <p id={help} className="room-caption-help">
       Bật micro hoặc camera, rồi chọn nguồn phụ đề để chia sẻ chữ với cả phòng.
       Trình duyệt có thể gửi âm thanh tới dịch vụ nhận diện. Điểm khớp bàn tay được gửi tới VSL Connect để nhận diện từ.
     </p>
     {speech && audioTrack && <div className="room-caption-source-status"><SpeechCaptions key={audioTrack.id} track={audioTrack} onCaption={onCaption} /></div>}
-    {sign && videoTrack && <SignCaptions key={videoTrack.id} video={video} track={videoTrack} onCaption={onCaption} />}
+    {sign && videoTrack && <SignCaptions key={videoTrack.id} video={video} canvas={signCanvas} track={videoTrack} onCaption={onCaption} />}
   </section>;
 }

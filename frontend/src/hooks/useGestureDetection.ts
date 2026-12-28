@@ -208,7 +208,6 @@ export function useGestureDetection(
   videoRef: RefObject<HTMLVideoElement | null>,
   canvasRef: RefObject<HTMLCanvasElement | null>,
   logPredictions: boolean = gestureDetectionConfig.debug.consoleLogging,
-  minEventConfidence = 0,
 ) {
   const landmarkerRef = useRef<HandLandmarker | null>(null);
   const landmarkerModeRef = useRef<DetectorMode | null>(null);
@@ -389,8 +388,9 @@ export function useGestureDetection(
       const inferenceMs = Number.isFinite(serverTime) ? serverTime : performance.now() - requestStartedAt;
 
       if (controller.signal.aborted || !mountedRef.current) return;
-      const emit = (result.label_id === '-1' || result.confidence >= minEventConfidence)
-        && session.current.accept(segment, result.label_id);
+      // The API applies the same confidence and non-sign filters for both live cameras.
+      setDetectionError(null);
+      const emit = session.current.accept(segment, result.label_id);
       if (emit || result.label_id === '-1') setPrediction(result);
       if (emit) {
         setRecognitionHistory((prev) => [result, ...prev].slice(0, 10));
@@ -428,7 +428,7 @@ export function useGestureDetection(
         if (mountedRef.current) setIsPredicting(false);
       }
     }
-  }, [logPredictions, minEventConfidence, publishDebug]);
+  }, [logPredictions, publishDebug]);
 
   /**
    * Nhận diện file video tải lên qua POST /api/v1/gesture/predict/video (Độc lập 100% với camera).
@@ -547,6 +547,11 @@ export function useGestureDetection(
               ) ? current : hands);
 
               // Vẽ visual feedback landmarks
+              const overlay = canvasRef.current;
+              if (overlay && (overlay.width !== video.videoWidth || overlay.height !== video.videoHeight)) {
+                overlay.width = video.videoWidth;
+                overlay.height = video.videoHeight;
+              }
               drawHandLandmarks(results, hands);
 
               fpsFramesRef.current += 1;
@@ -586,7 +591,7 @@ export function useGestureDetection(
       setIsDetecting(false);
       throw error;
     }
-  }, [drawHandLandmarks, getLandmarker, publishDebug, submitSequenceToBackend, updateDetectedHands, videoRef]);
+  }, [canvasRef, drawHandLandmarks, getLandmarker, publishDebug, submitSequenceToBackend, updateDetectedHands, videoRef]);
 
   useEffect(() => {
     mountedRef.current = true;

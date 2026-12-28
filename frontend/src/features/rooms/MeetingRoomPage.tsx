@@ -15,10 +15,11 @@ import './rooms.css';
 
 const initialFlags: MediaFlags = { camera_on: false, microphone_on: false, hand_raised: false };
 
-function VideoTile({ participant, stream, status, own, pinned, onPin, ownVideo, minimized, miniVisible, subtitle }: {
+function VideoTile({ participant, stream, status, own, pinned, onPin, ownVideo, signCanvas, minimized, miniVisible, subtitle }: {
   participant: Participant; stream?: MediaStream; status: RTCPeerConnectionState | 'self';
   own: boolean; pinned: boolean; onPin: () => void;
   ownVideo?: RefObject<HTMLVideoElement>;
+  signCanvas?: RefObject<HTMLCanvasElement>;
   minimized: boolean;
   miniVisible: boolean;
   subtitle?: { name: string; text: string };
@@ -77,6 +78,7 @@ function VideoTile({ participant, stream, status, own, pinned, onPin, ownVideo, 
     <video ref={video} autoPlay playsInline muted={own || participant.microphone_locked}
       data-room-pip={!own && participant.camera_on ? '' : undefined} disablePictureInPicture={own || !participant.camera_on}
       className={`${own ? 'mirror ' : ''}${!participant.camera_on ? 'camera-hidden' : ''}`} aria-label={`Video của ${participant.display_name}`} />
+    {signCanvas && <canvas className="room-sign-overlay mirror" ref={signCanvas} aria-hidden="true" />}
     {!participant.camera_on && <div className="room-video-placeholder">
       {participant.avatar_url ? <img src={participant.avatar_url} alt="" /> : <span>{participant.display_name.trim().charAt(0).toUpperCase()}</span>}
       <p>{own ? 'Camera của bạn đang tắt' : 'Camera đang tắt'}</p>
@@ -131,6 +133,7 @@ export function MeetingRoomPage({ code, minimized, onJoined, onEnded }: {
   const [captions, setCaptions] = useState<CaptionLine[]>([]);
   const captionId = useRef(0);
   const ownVideo = useRef<HTMLVideoElement>(null);
+  const signCanvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLElement>(null);
   const pipVideo = useRef<HTMLVideoElement | null>(null);
   const controller = useRef<RoomCall | null>(null);
@@ -521,12 +524,13 @@ export function MeetingRoomPage({ code, minimized, onJoined, onEnded }: {
             status={own ? 'self' : remote?.status ?? 'new'} own={own} pinned={visiblePinned === member.id}
             minimized={minimized} miniVisible={member.id === miniParticipant} subtitle={subtitle}
             ownVideo={own ? ownVideo : undefined}
+            signCanvas={own && captionVideo && signCaptions ? signCanvas : undefined}
             onPin={() => setPinned(previous => previous === member.id ? null : member.id)} />;
         })}
       </section>
       <RoomCaptions key={code} lines={captions} participants={participants} selfId={snapshot.self_id}
         show={showCaptions} onToggle={() => setShowCaptions(value => !value)}
-        audioTrack={captionAudio} videoTrack={captionVideo} video={ownVideo} speech={speechCaptions} sign={signCaptions}
+        audioTrack={captionAudio} videoTrack={captionVideo} video={ownVideo} signCanvas={signCanvas} speech={speechCaptions} sign={signCaptions}
         onSpeech={() => setSpeechCaptions(value => !value)} onSign={() => setSignCaptions(value => !value)}
         onCaption={shareCaption} />
       </div>

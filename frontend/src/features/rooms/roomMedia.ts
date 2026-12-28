@@ -6,6 +6,19 @@ export function roomVideoConstraints(): MediaTrackConstraints {
     frameRate: { ideal: 20, max: 24 }, facingMode: 'user' };
 }
 
+// Keep the same device and WebRTC senders. Only local capture needs more detail.
+export function enableSignCapture(track: MediaStreamTrack) {
+  if (!track.applyConstraints || track.readyState !== 'live') return () => {};
+  const previous = track.getConstraints();
+  void track.applyConstraints({
+    ...previous,
+    width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 },
+  }).catch(() => { /* Continue with the existing stream on limited devices. */ });
+  return () => {
+    if (track.readyState === 'live') void track.applyConstraints(previous).catch(() => {});
+  };
+}
+
 function errorName(error: unknown): string {
   return error && typeof error === 'object' && 'name' in error ? String(error.name) : '';
 }
