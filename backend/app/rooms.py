@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.auth import CurrentUser
 from app.dependencies import Db
+from app.ml_sentence.predict import SentenceRejected, get_sentence_model
 from app.models import User
 from app.notification_models import notify_room
 from app.room_models import CallRoom, RoomAdmission, RoomEntryLimit, RoomParticipant, RoomRemoval, RoomSignal
@@ -58,6 +59,19 @@ RoomWriter = Annotated[User, Depends(require_write)]
 
 class ParticipantInput(BaseModel):
     client_id: UUID
+
+
+Coordinate = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-2, le=3)]
+SentenceFrame = Annotated[list[Coordinate], Field(min_length=96, max_length=96)]
+
+
+class SentenceInput(ParticipantInput):
+    frames: list[SentenceFrame] = Field(min_length=8, max_length=180)
+
+
+class SentenceResult(BaseModel):
+    code: str
+    text: str
 
 
 class CreateInput(ParticipantInput):
@@ -453,6 +467,31 @@ def decide_admission(code: str, payload: AdmissionDecision, db: Db, user: RoomWr
     request.status = 'approved' if payload.action == 'approve' else 'denied'
     request.expires_at = now + timedelta(minutes=ADMISSION_MINUTES)
     db.commit()
+
+
+@router.post('/{code}/sentence', response_model=SentenceResult)
+def predict_sentence(code: str, payload: SentenceInput, db: Db, user: RoomWriter, response: Response):
+    try:
+        code = normalize_code(code)
+    except ValueError as exc:
+        raise HTTPException(404, 'Mã phòng không hợp lệ.') from exc
+    now = utcnow()
+    member = db.scalar(select(RoomParticipant.id)
+        .join(CallRoom, CallRoom.id == RoomParticipant.room_id)
+        .where(CallRoom.code == code, CallRoom.expires_at > now,
+               RoomParticipant.id == str(payload.client_id), RoomParticipant.user_id == user.id,
+               RoomParticipant.expires_at > now))
+    if not member:
+        raise HTTPException(403, 'Bạn cần tham gia phòng để nhận diện câu.')
+    response.headers['Cache-Control'] = 'private, no-store'
+    try:
+        model = get_sentence_model()
+    except (OSError, KeyError, ValueError) as exc:
+        raise HTTPException(503, 'Chưa tải được mô hình nhận diện câu.') from exc
+    try:
+        return model.predict(payload.frames)
+    except SentenceRejected as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.post('/{code}/sync')

@@ -5,7 +5,8 @@ import { Icon } from '../../components/ui/Icon';
 import { ApiError, apiRequest } from '../../services/adminApi';
 import { RoomCall, type PeerView } from './RoomCall';
 import { RoomCaptions, type CaptionLine } from './RoomCaptions';
-import type { RoomCaption } from './captions';
+import { sentenceCrop } from './sentenceFrames';
+import type { RoomCaption, ShareCaption } from './captions';
 import { closeRoomPip, inRoomPip, openRoomPip, roomPipEvents, roomPipVideo } from './roomPictureInPicture';
 import { ROOMS_PATH, cancelAdmission, decideAdmission, getAdmission, joinRoom, leaveRoom, moderateRoom,
   rememberRoomReturn, roomClientId, roomInvite, roomPath, setRoomLock,
@@ -15,11 +16,37 @@ import './rooms.css';
 
 const initialFlags: MediaFlags = { camera_on: false, microphone_on: false, hand_raised: false };
 
-function VideoTile({ participant, stream, status, own, pinned, onPin, ownVideo, signCanvas, minimized, miniVisible, subtitle }: {
+function SentenceGuide({ video }: { video: RefObject<HTMLVideoElement> }) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const element = video.current;
+    if (!element) return;
+    const update = () => setSize({ width: element.videoWidth, height: element.videoHeight });
+    update();
+    element.addEventListener('resize', update);
+    element.addEventListener('loadedmetadata', update);
+    return () => {
+      element.removeEventListener('resize', update);
+      element.removeEventListener('loadedmetadata', update);
+    };
+  }, [video]);
+  const { width, height } = size;
+  const { x, y, side } = sentenceCrop(width, height);
+  if (!side) return null;
+  // SVG's centered "meet" matches the video's object-fit: contain, including in fullscreen.
+  return <svg className="room-sentence-guide" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+    <path fill="rgba(0,0,0,.4)" fillRule="evenodd"
+      d={`M0 0H${width}V${height}H0Z M${x} ${y}h${side}v${side}h-${side}Z`} />
+    <rect x={x} y={y} width={side} height={side} fill="none" stroke="#5ef6cd" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+  </svg>;
+}
+
+function VideoTile({ participant, stream, status, own, pinned, onPin, ownVideo, signCanvas, guide, minimized, miniVisible, subtitle }: {
   participant: Participant; stream?: MediaStream; status: RTCPeerConnectionState | 'self';
   own: boolean; pinned: boolean; onPin: () => void;
   ownVideo?: RefObject<HTMLVideoElement>;
   signCanvas?: RefObject<HTMLCanvasElement>;
+  guide: boolean;
   minimized: boolean;
   miniVisible: boolean;
   subtitle?: { name: string; text: string };
@@ -79,6 +106,7 @@ function VideoTile({ participant, stream, status, own, pinned, onPin, ownVideo, 
       data-room-pip={!own && participant.camera_on ? '' : undefined} disablePictureInPicture={own || !participant.camera_on}
       className={`${own ? 'mirror ' : ''}${!participant.camera_on ? 'camera-hidden' : ''}`} aria-label={`Video của ${participant.display_name}`} />
     {signCanvas && <canvas className="room-sign-overlay mirror" ref={signCanvas} aria-hidden="true" />}
+    {guide && <SentenceGuide video={video} />}
     {!participant.camera_on && <div className="room-video-placeholder">
       {participant.avatar_url ? <img src={participant.avatar_url} alt="" /> : <span>{participant.display_name.trim().charAt(0).toUpperCase()}</span>}
       <p>{own ? 'Camera của bạn đang tắt' : 'Camera đang tắt'}</p>
@@ -128,7 +156,10 @@ export function MeetingRoomPage({ code, minimized, onJoined, onEnded }: {
   const [pipActive, setPipActive] = useState(false);
   const [pipBusy, setPipBusy] = useState(false);
   const [speechCaptions, setSpeechCaptions] = useState(false);
-  const [signCaptions, setSignCaptions] = useState(false);
+  const [cameraCaption, setCameraCaption] = useState<'word' | 'sentence' | null>(null);
+  useEffect(() => {
+    if (minimized || reconnecting) setCameraCaption(mode => mode === 'sentence' ? null : mode);
+  }, [minimized, reconnecting]);
   const [showCaptions, setShowCaptions] = useState(true);
   const [captions, setCaptions] = useState<CaptionLine[]>([]);
   const captionId = useRef(0);
@@ -146,11 +177,14 @@ export function MeetingRoomPage({ code, minimized, onJoined, onEnded }: {
     const line = { ...caption, senderId, id: ++captionId.current, expires: Date.now() + 12_000 };
     setCaptions(previous => [...previous.filter(item => item.expires > Date.now()), line].slice(-3));
   }, []);
-  const shareCaption = useCallback((caption: RoomCaption) => {
+  const shareCaption = useCallback<ShareCaption>((caption, delivery) => {
     const call = controller.current;
-    if (!call) return;
-    addCaption(call.clientId, caption);
-    call.sendCaption(caption);
+    if (!call) return delivery?.pending ?? [];
+    const pending = call.sendCaption(caption, delivery?.pending);
+    if (!delivery || (delivery.total === delivery.pending.length && pending.length < delivery.total)) {
+      addCaption(call.clientId, caption);
+    }
+    return pending;
   }, [addCaption]);
 
   useEffect(() => {
@@ -169,7 +203,7 @@ export function MeetingRoomPage({ code, minimized, onJoined, onEnded }: {
     setFriendInvites({});
     setSendingInvite(false);
     setPinned(null); setError(''); setNotice(''); setBusy(false); setReconnecting(false);
-    setCaptions([]); setSpeechCaptions(false); setSignCaptions(false);
+    setCaptions([]); setSpeechCaptions(false); setCameraCaption(null);
     joining.current = false;
     withdrawing.current = false;
     const hide = () => controller.current?.close('', true);
@@ -218,7 +252,7 @@ export function MeetingRoomPage({ code, minimized, onJoined, onEnded }: {
           setLocalStream(stream);
           setFlags(value);
           if (!value.microphone_on) setSpeechCaptions(false);
-          if (!value.camera_on) setSignCaptions(false);
+          if (!value.camera_on) setCameraCaption(null);
         },
         caption: (senderId, caption) => {
           if (alive.current && controller.current === call) addCaption(senderId, caption);
@@ -230,7 +264,7 @@ export function MeetingRoomPage({ code, minimized, onJoined, onEnded }: {
           controller.current = null;
           if (alive.current) {
             setSnapshot(null); setPeers([]); setLocalStream(undefined); setFlags(initialFlags); setReconnecting(false);
-            setCaptions([]); setSpeechCaptions(false); setSignCaptions(false);
+            setCaptions([]); setSpeechCaptions(false); setCameraCaption(null);
             if (reason) setError(reason);
             if (joined) onEnded(code, reason);
           }
@@ -524,14 +558,17 @@ export function MeetingRoomPage({ code, minimized, onJoined, onEnded }: {
             status={own ? 'self' : remote?.status ?? 'new'} own={own} pinned={visiblePinned === member.id}
             minimized={minimized} miniVisible={member.id === miniParticipant} subtitle={subtitle}
             ownVideo={own ? ownVideo : undefined}
-            signCanvas={own && captionVideo && signCaptions ? signCanvas : undefined}
+            signCanvas={own && captionVideo && cameraCaption === 'word' ? signCanvas : undefined}
+            guide={own && !!captionVideo && cameraCaption === 'sentence'}
             onPin={() => setPinned(previous => previous === member.id ? null : member.id)} />;
         })}
       </section>
       <RoomCaptions key={code} lines={captions} participants={participants} selfId={snapshot.self_id}
         show={showCaptions} onToggle={() => setShowCaptions(value => !value)}
-        audioTrack={captionAudio} videoTrack={captionVideo} video={ownVideo} signCanvas={signCanvas} speech={speechCaptions} sign={signCaptions}
-        onSpeech={() => setSpeechCaptions(value => !value)} onSign={() => setSignCaptions(value => !value)}
+        audioTrack={captionAudio} videoTrack={captionVideo} video={ownVideo} signCanvas={signCanvas} speech={speechCaptions}
+        roomCode={code} csrfToken={session?.csrf_token} cameraCaption={cameraCaption}
+        onSpeech={() => setSpeechCaptions(value => !value)}
+        onCameraCaption={mode => setCameraCaption(current => current === mode ? null : mode)}
         onCaption={shareCaption} />
       </div>
       <footer className="room-controls" aria-label="Điều khiển cuộc gọi">

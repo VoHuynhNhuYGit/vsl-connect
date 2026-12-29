@@ -1,12 +1,14 @@
 import { useId, type RefObject } from 'react';
 import { Icon } from '../../components/ui/Icon';
-import type { RoomCaption } from './captions';
+import type { RoomCaption, ShareCaption } from './captions';
 import { SignCaptions, SpeechCaptions } from './RoomCaptionSources';
+import { SentenceCaptions } from './SentenceCaptions';
 import type { Participant } from './roomApi';
 
 export type CaptionLine = RoomCaption & { senderId: string; id: number; expires: number };
 
-export function RoomCaptions({ lines, participants, selfId, audioTrack, videoTrack, video, signCanvas, show, onToggle, speech, sign, onSpeech, onSign, onCaption }: {
+export function RoomCaptions({ lines, participants, selfId, roomCode, csrfToken, audioTrack, videoTrack, video,
+  signCanvas, show, onToggle, speech, cameraCaption, onSpeech, onCameraCaption, onCaption }: {
   lines: CaptionLine[];
   participants: Participant[];
   selfId: string;
@@ -17,10 +19,12 @@ export function RoomCaptions({ lines, participants, selfId, audioTrack, videoTra
   show: boolean;
   onToggle: () => void;
   speech: boolean;
-  sign: boolean;
+  roomCode: string;
+  csrfToken?: string;
+  cameraCaption: 'word' | 'sentence' | null;
   onSpeech: () => void;
-  onSign: () => void;
-  onCaption: (caption: RoomCaption) => void;
+  onCameraCaption: (mode: 'word' | 'sentence') => void;
+  onCaption: ShareCaption;
 }) {
   const title = useId();
   const help = useId();
@@ -46,18 +50,22 @@ export function RoomCaptions({ lines, participants, selfId, audioTrack, videoTra
       <button type="button" className="room-caption-button" aria-pressed={speech} disabled={!audioTrack} onClick={onSpeech}>
         <Icon name="mic" /> Giọng nói
       </button>
-      <button type="button" className="room-caption-button" aria-pressed={sign} disabled={!videoTrack} onClick={onSign}>
+      <button type="button" className="room-caption-button" aria-pressed={cameraCaption === 'word'} disabled={!videoTrack} onClick={() => onCameraCaption('word')}>
         <Icon name="sign_language" /> Ký hiệu tay
       </button>
-      <button type="button" className="room-caption-button room-sentence-button" disabled>
-        <Icon name="short_text" /> Câu nói <span className="room-model-status">Chưa có mô hình</span>
+      <button type="button" className="room-caption-button room-sentence-button" aria-pressed={cameraCaption === 'sentence'}
+        disabled={!videoTrack || !csrfToken} onClick={() => onCameraCaption('sentence')}>
+        <Icon name="short_text" /> Câu nói <span className="room-model-status">30 câu ký hiệu</span>
       </button>
     </div>
+    {cameraCaption === 'sentence' && videoTrack && csrfToken && <SentenceCaptions key={videoTrack.id}
+      recipients={participants.filter(p => p.id !== selfId).map(p => p.id)}
+      video={video} track={videoTrack} roomCode={roomCode} clientId={selfId} csrfToken={csrfToken} onCaption={onCaption} />}
     <p id={help} className="room-caption-help">
-      Bật micro hoặc camera, rồi chọn nguồn phụ đề để chia sẻ chữ với cả phòng.
-      Trình duyệt có thể gửi âm thanh tới dịch vụ nhận diện. Điểm khớp bàn tay được gửi tới VSL Connect để nhận diện từ.
+      Giọng nói và ký hiệu tay tự chia sẻ phụ đề với cả phòng. Trình duyệt có thể gửi âm thanh tới dịch vụ nhận diện.
+      VSL Connect nhận tọa độ bàn tay để nhận diện từ, thêm vai, khuỷu tay và cổ tay khi nhận diện câu.
     </p>
     {speech && audioTrack && <div className="room-caption-source-status"><SpeechCaptions key={audioTrack.id} track={audioTrack} onCaption={onCaption} /></div>}
-    {sign && videoTrack && <SignCaptions key={videoTrack.id} video={video} canvas={signCanvas} track={videoTrack} onCaption={onCaption} />}
+    {cameraCaption === 'word' && videoTrack && <SignCaptions key={videoTrack.id} video={video} canvas={signCanvas} track={videoTrack} onCaption={onCaption} />}
   </section>;
 }

@@ -1,6 +1,6 @@
 import { ApiError, type AuthSession } from '../../services/adminApi';
 import { requestRoomDevice, startRoomDevices } from './roomMedia';
-import { CAPTION_CHANNEL, readCaption, type RoomCaption } from './captions';
+import { CAPTION_CHANNEL, readCaption, sendToChannels, type RoomCaption } from './captions';
 import { ROOM_ACTIVITY_EVENT } from '../../hooks/useSessionActivity';
 import { leaveRoom, roomIce, sendRoomSignal, syncRoom,
   type MediaFlags, type Participant, type RoomSignal, type RoomState, type SignalKind } from './roomApi';
@@ -145,14 +145,9 @@ export class RoomCall {
     if (!this.closed) this.events.peers([...this.peers.values()].map(({ id, stream, pc }) => ({ id, stream, status: pc.connectionState })));
   }
 
-  sendCaption(caption: RoomCaption) {
-    if (caption.source === 'speech' && this.microphoneLocked) return;
-    const message = JSON.stringify(caption);
-    for (const peer of this.peers.values()) {
-      const channel = peer.captions;
-      if (channel?.readyState !== 'open' || channel.bufferedAmount > 4096) continue;
-      try { channel.send(message); } catch { /* A closing peer no longer receives captions. */ }
-    }
+  sendCaption(caption: RoomCaption, recipients = [...this.peers.keys()]) {
+    if (this.closed || (caption.source === 'speech' && this.microphoneLocked)) return recipients;
+    return sendToChannels(caption, recipients, id => this.peers.get(id)?.captions);
   }
 
   private attachCaptionChannel(peer: Peer, channel: RTCDataChannel) {

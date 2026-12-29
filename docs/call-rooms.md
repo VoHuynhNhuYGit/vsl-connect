@@ -13,10 +13,22 @@ Cả người tạo phòng và người nhận lời mời đều chọn camera 
 ### Phụ đề trực tiếp
 
 - Bật micro rồi chọn **Giọng nói** để chia sẻ lời nói dưới dạng chữ. Trình duyệt có thể chuyển âm thanh tới dịch vụ nhận diện.
-- Bật camera rồi chọn **Ký hiệu tay** để chia sẻ từng ký hiệu trong bộ từ đã huấn luyện. Đưa trọn bàn tay vào hình và hạ tay giữa hai ký hiệu. Khung xương, cảnh báo chất lượng và độ tin cậy chỉ hiển thị trên máy của bạn. Phòng nhận phụ đề dạng chữ.
+- Bật camera rồi chọn **Ký hiệu tay** để chia sẻ từng ký hiệu trong bộ từ đã huấn luyện. Đưa trọn bàn tay vào hình và hạ tay giữa hai ký hiệu. Khung xương và cảnh báo chất lượng chỉ hiển thị trên máy của bạn. Phòng nhận phụ đề dạng chữ.
 - Khi bật nhận diện tay, ứng dụng ưu tiên 1280 × 720 ở 30 FPS cho camera tại máy và giữ giới hạn gửi WebRTC ở 20 FPS. Khả năng thực tế tùy thiết bị. Khi tắt nhận diện, ứng dụng yêu cầu khôi phục cấu hình camera trước đó.
 - Điểm khớp bàn tay được gửi tới `/api/v1/gesture/predict`. Phòng gọi dùng chung ngưỡng của máy chủ với camera luyện tập. Khi đang chờ kết quả, ứng dụng tiếp tục thu điểm khớp và giữ tối đa một động tác hoàn chỉnh mới nhất để gửi tiếp.
-- **Câu nói** hiện bị khóa vì chưa có mô hình nhận diện câu. Nút này chưa thu dữ liệu hay gửi yêu cầu.
+- **Câu nói** dùng camera để nhận diện một trong 30 câu ký hiệu cố định của VSL Connect V2. Chọn **Bắt đầu ký hiệu**, đợi 2 giây rồi thực hiện một câu với cả hai vai và bàn tay trong khung vuông màu xanh trên video của bạn. Bấm **Kết thúc** hoặc chờ hết 12 giây. Nếu chuyển động quá ít hoặc không khớp rõ, ứng dụng yêu cầu thử lại. Một số động tác ngoài danh sách vẫn có thể bị nhận nhầm. Kiểm tra gợi ý riêng trước khi chọn **Gửi vào phòng**.
+- Nếu kênh phụ đề chưa mở hoặc đang quá tải, ứng dụng thử lại tối đa 5 lần cách nhau 400 ms cho các thành viên chưa gửi được. Nếu vẫn lỗi, câu được giữ lại để chọn **Gửi lại**. Người mới tham gia sau lần gửi đầu tiên không nằm trong danh sách thử lại. Trạng thái phản ánh việc đưa câu vào kênh WebRTC, chưa xác nhận thiết bị bên kia đã hiển thị câu.
+- Chế độ câu và từ dùng chung camera và loại trừ nhau. Tắt camera, chuyển chế độ, thu nhỏ hoặc rời phòng sẽ hủy lượt nhận diện câu hiện tại. Phụ đề giọng nói có thể bật riêng.
+
+### Kỹ thuật nhận diện câu
+
+Trình duyệt tải MediaPipe Holistic khi chọn chế độ câu. Mỗi lượt dùng ảnh vuông ở giữa khung camera, tối đa 15 khung hình/giây. API nhận tọa độ, không nhận video, âm thanh hay điểm khuôn mặt. Không lưu các lượt nhận diện trong cơ sở dữ liệu. Việc gửi câu đã xác nhận dùng kênh phụ đề WebRTC hiện có với nguồn `sign`.
+
+`POST /api/v1/rooms/{code}/sentence` yêu cầu phiên đăng nhập, mã CSRF và tư cách thành viên còn hiệu lực. Body gồm `client_id` và `frames` (8–180 hàng, 96 số mỗi hàng). Mỗi hàng chứa các cặp x,y theo thứ tự vai, khuỷu và cổ tay trái/phải, sau đó 21 điểm tay trái và 21 điểm tay phải, tương ứng các điểm VSL-GH 9–14 và 95–136. Phản hồi gồm `code` và `text`. API trả về 422 nếu thiếu vai hoặc tay, chuyển động không đủ, các câu dẫn đầu bằng phiếu nhau hoặc khoảng cách DTW tới mẫu gần nhất của câu dự đoán vượt 0,40.
+
+Ngưỡng chuyển động ban đầu là 0,18 lần bề rộng vai, đo theo vị trí trung vị của các điểm bàn tay so với tâm vai, bỏ các giá trị biên. Ngưỡng DTW dựa trên các vector hỗ trợ của V2. Đây là bộ lọc thử nghiệm, cần đánh giá lại trên người ký hiệu mới và khi thay model.
+
+Model SVM + DTW dùng `backend/app/ml_sentence/v2.npz`. Để xuất lại từ bộ V2 đáng tin cậy, dùng môi trường Python riêng với requirements của model rồi chạy `python backend/scripts/export_sentence_model.py <thư_mục_model>` từ gốc dự án. Script đọc `config.json`, `svm.joblib`, `train_features.npy` và đóng gói các vector hỗ trợ, hệ số và nhãn. Backend chỉ dùng NumPy và không nạp joblib. Nếu cách tạo đặc trưng thay đổi, cần đối chiếu lại `predict.py` với `method.py` gốc trước khi thay bộ trọng số.
 
 ### Thu nhỏ và toàn màn hình
 

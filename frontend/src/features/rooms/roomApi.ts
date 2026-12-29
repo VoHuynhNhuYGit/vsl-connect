@@ -23,6 +23,10 @@ export type IceConfiguration = { ice_servers: RTCIceServer[]; relay_configured: 
 
 export const listRooms = (signal?: AbortSignal) => apiRequest<RoomSummary[]>('/rooms', { signal });
 export const roomIce = () => apiRequest<IceConfiguration>('/rooms/ice');
+export const predictSentence = (code: string, clientId: string, csrfToken: string, frames: number[][], signal: AbortSignal) =>
+  apiRequest<{ code: string; text: string }>(`/rooms/${code}/sentence`, {
+    method: 'POST', csrfToken, body: { client_id: clientId, frames }, signal,
+  });
 export const createRoom = (title: string, visibility: 'public' | 'private', clientId: string, session: AuthSession) =>
   apiRequest<RoomState>('/rooms', { method: 'POST', csrfToken: session.csrf_token, body: { title, visibility, client_id: clientId } });
 export const joinRoom = (code: string, clientId: string, session: AuthSession) =>
