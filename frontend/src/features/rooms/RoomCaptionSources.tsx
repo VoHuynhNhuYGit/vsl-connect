@@ -120,6 +120,6 @@ export function SignCaptions({ video, canvas, track, onCaption }: {
     {frameQuality?.warning && <p className="room-sign-warning"><Icon name="lightbulb" />{frameQuality.warning}</p>}
     {prediction && <p>{prediction.label_id === '-1'
       ? 'Chưa nhận ra ký hiệu. Hãy thử lại.'
-      : <>Kết quả gần nhất · <strong>{prediction.label_name}</strong> · Độ tin cậy {Math.round(prediction.confidence * 100)}%</>}</p>}
+      : <>Kết quả gần nhất · <strong>{prediction.label_name}</strong></>}</p>}
   </div>;
 }
