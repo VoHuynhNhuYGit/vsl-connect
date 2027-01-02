@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { SignDetectionCamera } from '../components/camera/SignDetectionCamera';
+import { CameraPractice } from '../features/practice/CameraPractice';
 import { FeaturePageBanner } from '../components/ui/FeaturePageBanner';
 import { Icon } from '../components/ui/Icon';
 import './practice.css';
@@ -13,7 +14,7 @@ const practiceTips = [
 ];
 
 export function LessonPage() {
-  const [recognitionMode, setRecognitionMode] = useState<RecognitionMode>('video');
+  const [recognitionMode, setRecognitionMode] = useState<RecognitionMode>(() => window.location.hash === '#camera' ? 'camera' : 'video');
   const isVideoMode = recognitionMode === 'video';
   function moveTabFocus(event: KeyboardEvent<HTMLDivElement>) {
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -56,7 +57,7 @@ export function LessonPage() {
           </div>
 
           <div id={isVideoMode ? 'video-recognition-panel' : 'camera-recognition-panel'} role="tabpanel" aria-labelledby={isVideoMode ? 'video-recognition-tab' : 'camera-recognition-tab'}>
-            <SignDetectionCamera key={recognitionMode} mode={recognitionMode} />
+            {isVideoMode ? <SignDetectionCamera mode="video" /> : <CameraPractice />}
           </div>
         </main>
       </div>

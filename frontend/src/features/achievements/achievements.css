@@ -1,0 +1,94 @@
+.award-panel { margin-top: 1.5rem; scroll-margin-top: 6rem; }
+.award-line, .award-title, .award-options label, .activity-key { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.award-line { justify-content: space-between; }
+.award-title svg, .award-link { color: var(--text-accent); }
+.award-title span { padding: .18rem .55rem; font-size: .75rem; font-weight: 700; border-radius: 2rem; background: rgb(var(--surface-low)); }
+.award-link, .award-filter button { min-height: 40px; font-size: .8rem; font-weight: 650; }
+.award-link:hover, .award-toast a { text-decoration: underline; text-underline-offset: .18rem; }
+.award-overview { margin: 1rem 0 .65rem; padding: 1.125rem; display: grid; grid-template-columns: minmax(175px, 1fr) 3fr; align-items: center; gap: 1rem; background: rgb(var(--surface-low)); border-radius: .9rem; }
+.award-level strong { font-size: 1.12rem; color: var(--text-accent); }
+.award-level span { font-size: .8rem; font-weight: 650; }
+.award-panel progress, .award-dialog progress { display: block; margin: .45rem 0 .25rem; width: 100%; height: .55rem; accent-color: var(--theme-accent); border-radius: 1rem; overflow: hidden; }
+.award-level small, .award-overview dt, .award-grid small, .award-caption, .activity-key, .award-options { font-size: .75rem; line-height: 1.55; color: rgb(var(--text-secondary)); }
+.award-overview dl { display: grid; grid-template-columns: repeat(5, 1fr); }
+.award-overview dl div { display: flex; flex-direction: column-reverse; justify-content: end; gap: .2rem; text-align: center; border-left: 1px solid rgb(var(--surface-border)); padding: 0 .35rem; }
+.award-overview dd { display: flex; align-items: center; justify-content: center; font-size: 1.35rem; font-weight: 700; gap: .25rem; }
+.award-overview svg { color: #ea631a; }
+.award-options label { cursor: pointer; min-height: 40px; }
+.award-options input { width: 1rem; height: 1rem; accent-color: var(--theme-accent); }
+.award-filter { display: flex; flex-wrap: wrap; margin-top: 1rem; gap: .35rem; }
+.award-filter button { padding: .45rem .8rem; border-radius: 1.5rem; background: rgb(var(--surface-low)); }
+.award-filter button[aria-pressed=true] { color: white; background: var(--accent-700); }
+.award-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(123px, 100%), 1fr)); gap: .4rem; margin: 1rem 0; }
+.award-grid > * { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .45rem; border-radius: .9rem; padding: .9rem .25rem .75rem; }
+.award-grid > button:hover, .award-grid > button:focus-visible { background: rgb(var(--surface-low)); }
+.award-grid strong { font-size: .79rem; line-height: 1.45; }
+.award-grid small { margin-top: auto; }
+.award-panel button:focus-visible, .award-dialog :focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
+.medal { position: relative; display: inline-grid; place-items: center; isolation: isolate; width: 4.45rem; height: 5rem; flex: none; }
+.medal--bronze { --metal: #d97842; --shine: #ffdbac; --stamp: #733512; }
+.medal--silver { --metal: #7494ae; --shine: #e4f6ff; --stamp: #214a6b; }
+.medal--gold { --metal: #eba418; --shine: #fff0a6; --stamp: #7c4007; }
+.medal--diamond { --metal: #7360d4; --shine: #c2fafb; --stamp: #3f3295; }
+.medal::before { content: ''; position: absolute; bottom: 0; width: 75%; height: 55%; background: linear-gradient(90deg, var(--stamp),var(--metal) 48%,var(--stamp) 51%,var(--metal)); clip-path: polygon(22% 0,78% 0,100% 100%,74% 88%,58% 100%,50% 68%,40% 100%,24% 88%,0 100%); }
+.medal-disc { position: absolute; top: 0; width: 93%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg,var(--shine) 5%,var(--metal) 45%,var(--shine) 75%,var(--metal)); box-shadow: inset 0 0 0 1px var(--metal), 0 3px 0 var(--stamp), 0 6px 8px #261e451e; }
+.medal-disc::before { content: ''; position: absolute; inset: 10%; border: 2px solid var(--stamp); border-radius: 50%; background: linear-gradient(150deg,var(--shine) 24%,var(--metal)); opacity: .78; }
+.medal-disc svg { position: relative; width: 48%; height: 48%; color: var(--stamp); filter: drop-shadow(0 1px 0 #fffb); }
+.medal-mark { position: absolute; right: 0; bottom: 12%; display: grid; place-items: center; color: white; background: var(--accent-700); border: 2px solid rgb(var(--surface-card)); width: 1.48rem; height: 1.48rem; border-radius: 50%; }
+.medal--locked { --metal: #adbac8; --shine: #e9edf2; --stamp: #667382; }
+.medal--locked .medal-disc, .medal--locked::before { opacity: .69; }
+.medal--locked .medal-mark { background: #465365; }
+.award-dialog { position: fixed; inset: 0; margin: auto; width: min(25rem, 92vw); max-height: 90dvh; padding: 2rem 1.65rem; color: rgb(var(--text-primary)); background: rgb(var(--surface-card)); text-align: center; border-radius: var(--theme-radius); }
+.award-dialog::backdrop { background: rgb(13 19 35 / .56); backdrop-filter: blur(3px); }
+.award-close, .award-toast button { display: grid; place-items: center; width: 42px; height: 42px; }
+.award-close { position: absolute; top: .4rem; right: .4rem; }
+.award-dialog .medal { width: 6.25rem; height: 7rem; }
+.award-dialog h3 { font-size: 1.4rem; font-weight: 750; margin-top: .6rem; }
+.award-dialog p { font-size: .875rem; margin-top: .75rem; line-height: 1.6; }
+.award-dialog progress, .award-dialog .account-button { margin-top: 1.25rem; }
+.activity-calendar { margin-top: .8rem; padding-top: 1.3rem; border-top: 1px solid rgb(var(--surface-border)); --cell: 14px; }
+.activity-calendar h3 { font-size: .95rem; font-weight: 650; }
+.activity-wrapper { display: flex; margin: 1rem 0 .75rem; align-items: start; font-size: .7rem; color: rgb(var(--text-secondary)); }
+.activity-scroll { min-width: 0; flex: 1; overflow-x: auto; padding: 3px 3px .5rem; scrollbar-width: thin; }
+.activity-grid, .activity-axis { display: grid; gap: 4px; grid-template-rows: 1.3rem repeat(7, var(--cell)); }
+.activity-grid { grid-auto-columns: minmax(12px, 1fr); }
+.activity-axis { padding-top: 3px; width: 1.7rem; }
+.activity-axis span:nth-child(1) { grid-row: 2; }
+.activity-axis span:nth-child(2) { grid-row: 4; }
+.activity-axis span:nth-child(3) { grid-row: 6; }
+.activity-axis span:nth-child(4) { grid-row: 8; }
+.activity-grid span { white-space: nowrap; }
+.activity-key { gap: .25rem; }
+.activity-key i { width: 13px; height: 13px; }
+.activity-calendar [data-level] { border-radius: 3px; background: rgb(var(--surface-low)); box-shadow: inset 0 0 0 1px #86939e25; }
+.activity-calendar [data-level="1"] { background: var(--accent-200); }
+.activity-calendar [data-level="2"] { background: var(--accent-400); }
+.activity-calendar [data-level="3"] { background: var(--accent-600); }
+.activity-calendar [data-level="4"] { background: var(--accent-800); }
+.activity-grid button:hover, .activity-grid button[aria-pressed=true] { outline: 1px solid rgb(var(--text-primary)); outline-offset: 1px; }
+.award-toast { position: fixed; bottom: 1.25rem; right: 1.25rem; z-index: 90; display: flex; align-items: center; gap: .9rem; padding: 1rem; border: 1px solid rgb(var(--surface-border)); background: rgb(var(--surface-card)); color: rgb(var(--text-primary)); border-radius: 1rem; width: min(23rem, calc(100% - 2.5rem)); box-shadow: 0 8px 40px #141b332b; font-size: .875rem; overflow: hidden; }
+.award-toast > svg { color: var(--text-accent); flex: none; }
+.award-toast button { margin-left: auto; flex: none; }
+.award-toast a { font-size: .8rem; color: var(--text-accent); }
+.award-confetti { pointer-events: none; position: absolute; inset: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .award-confetti i { position: absolute; top: -10px; width: 5px; height: 9px; background: var(--theme-accent); animation: award-fall 1.35s ease-in forwards; }
+  .award-confetti i:nth-child(even) { background: #e9a32f; }
+  .award-confetti i:nth-child(3n) { background: #18aa9c; }
+  @keyframes award-fall { to { transform: translate(14px, 170px) rotate(450deg); opacity: 0; } }
+}
+@media (max-width: 800px) {
+  .award-overview { grid-template-columns: 1fr; }
+  .award-overview dl div:first-child { border: 0; }
+}
+@media (max-width: 560px) {
+  .award-panel.account-card { padding: 1rem; }
+  .award-overview { padding: .8rem; }
+  .award-overview dl { grid-template-columns: repeat(6, 1fr); gap: .7rem 0; }
+  .award-overview dl div { border: 0; grid-column: span 2; justify-content: start; }
+  .award-overview dl div:nth-child(4) { grid-column: 2 / span 2; }
+  .award-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .award-grid[data-preview=true] > :nth-child(n+7) { display: none; }
+  .award-grid strong { font-size: .75rem; }
+  .medal { width: 3.8rem; height: 4.35rem; }
+}

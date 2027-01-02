@@ -16,6 +16,7 @@ from app.notifications import router as notifications_router
 from app.google_auth import router as google_auth_router
 from app.gesture import router as gesture_router
 from app.learning import router as learning_router
+from app.achievements import router as achievements_router
 from app.media import router as media_router
 from app.profile import router as profile_router
 from app.rooms import router as rooms_router
@@ -32,6 +33,7 @@ app.include_router(gesture_router)
 app.include_router(profile_router)
 app.include_router(rooms_router)
 app.include_router(learning_router)
+app.include_router(achievements_router)
 app.include_router(friends_router)
 app.include_router(notifications_router)
 

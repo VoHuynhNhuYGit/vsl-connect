@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { DrawingUtils, FilesetResolver, HandLandmarker, type HandLandmarkerResult } from '@mediapipe/tasks-vision';
 import { gestureDetectionConfig, type GestureInputSource } from '../config/gestureDetection';
 import { EMPTY_FEATURES } from '../utils/gestureInterpolation';
@@ -208,6 +208,7 @@ export function useGestureDetection(
   videoRef: RefObject<HTMLVideoElement | null>,
   canvasRef: RefObject<HTMLCanvasElement | null>,
   logPredictions: boolean = gestureDetectionConfig.debug.consoleLogging,
+  onRecognition?: (result: GesturePrediction) => void,
 ) {
   const landmarkerRef = useRef<HandLandmarker | null>(null);
   const landmarkerModeRef = useRef<DetectorMode | null>(null);
@@ -352,6 +353,16 @@ export function useGestureDetection(
     }));
   }, [videoRef]);
 
+  const recognitionHandler = useRef(onRecognition);
+  useLayoutEffect(() => {
+    if (recognitionHandler.current === onRecognition) return;
+    // Changing the practice target must not score an earlier sequence against it.
+    recognitionHandler.current = onRecognition;
+    requestControllerRef.current?.abort();
+    session.current.reset();
+    setPrediction(null);
+  }, [onRecognition]);
+
   /**
    * Send raw observations. Only the server samples to the model length.
    * Áp dụng cờ khóa Request Locking (isPredicting) để chống nghẽn và chồng chéo.
@@ -394,6 +405,7 @@ export function useGestureDetection(
       if (emit || result.label_id === '-1') setPrediction(result);
       if (emit) {
         setRecognitionHistory((prev) => [result, ...prev].slice(0, 10));
+        recognitionHandler.current?.(result);
       }
 
       setDebugInfo((prev) => ({

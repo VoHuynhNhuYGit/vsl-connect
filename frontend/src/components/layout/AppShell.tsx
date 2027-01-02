@@ -8,6 +8,7 @@ import { MeetingRoomPage } from '../../features/rooms/MeetingRoomPage';
 import { readRoomCode, roomPath, ROOMS_PATH } from '../../features/rooms/roomApi';
 import { Footer } from './Footer';
 import { TopNav } from './TopNav';
+import { AwardToast } from '../../features/achievements/AwardToast';
 import './themed-shell.css';
 
 export type SiteSession = {
@@ -58,6 +59,7 @@ export function AppShell() {
           minimized={minimized} onJoined={onRoomJoined} onEnded={onRoomEnded} />}
       </main>
       <Footer />
+      {session && <AwardToast key={session.user.id} />}
     </div>
   );
 }

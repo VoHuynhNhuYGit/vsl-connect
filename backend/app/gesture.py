@@ -582,6 +582,13 @@ def convert_126_to_177(sequence_126: np.ndarray) -> np.ndarray:
     return out
 
 
+@router.get("/labels", response_model=dict[str, str])
+def gesture_labels():
+    classifier = get_classifier()
+    return {key: name for key, name in classifier.labels.items()
+            if key not in {"-1", str(classifier.non_sign_id)} and name.casefold() != "non-sign"}
+
+
 @router.post(
     "/predict",
     response_model=GesturePredictResponse,

@@ -10,7 +10,8 @@ from sqlalchemy import case, func, or_, select
 from app.auth import CurrentUser
 from app.dependencies import Db
 from app.friend_models import ContactBlock, DirectMessage, Friendship
-from app.models import User
+from app.achievements import RULES
+from app.models import BadgePreferences, EarnedBadge, User
 from app.notification_models import clear_pair, notify_contact
 from app.room_models import RoomParticipant
 from app.rooms import RoomWriter, lock_room, member_for, utcnow
@@ -85,6 +86,30 @@ def contacts(db: Db, user: CurrentUser, response: Response):
         'outgoing': [contact(other) for relation, other in rows if relation.status == 'pending' and relation.requester_id == user.id],
         'blocked': [contact(other) for other in blocked],
     }
+
+
+class FriendBadge(BaseModel):
+    code: str
+    name: str
+    tier: str
+    pinned: bool
+
+
+@router.get('/{other_id}/badges', response_model=list[FriendBadge])
+def friend_badges(other_id: int, db: Db, user: CurrentUser, response: Response):
+    response.headers['Cache-Control'] = 'private, no-store'
+    require_friendship(db, pair_for(user.id, other_id))
+    prefs = db.get(BadgePreferences, other_id)
+    if not prefs or not prefs.share_with_friends:
+        return []
+    pins = prefs.pinned.split(',')
+    earned = set(db.scalars(select(EarnedBadge.code).where(EarnedBadge.user_id == other_id)))
+    items = []
+    for _, metric, threshold, name, tier, _ in RULES:
+        code = f'{metric}_{threshold}'
+        if code in earned:
+            items.append(FriendBadge(code=code, name=name, tier=tier, pinned=code in pins))
+    return sorted(items, key=lambda item: pins.index(item.code) if item.pinned else len(pins))
 
 
 @router.post('/invite')

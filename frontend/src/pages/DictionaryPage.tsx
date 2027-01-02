@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useAuthSession } from '../context/ThemeContext';
+import { apiRequest, useAdminResource } from '../services/adminApi';
 import { EmptyState, LoadState } from '../components/ui/EmptyState';
 import { FeaturePageBanner } from '../components/ui/FeaturePageBanner';
 import { Icon } from '../components/ui/Icon';
@@ -14,7 +16,39 @@ function signListUrl(params: URLSearchParams, topic: string) {
   return `/api/v1/signs?${params}`;
 }
 
+function LearnSignButton({ signId, csrf, learned, onSaved }: {
+  signId: number; csrf: string; learned?: boolean; onSaved: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState(false);
+  async function save() {
+    setSaving(true);
+    setError(false);
+    try {
+      await apiRequest(`/learning/learned-signs/${signId}`, { method: 'PUT', csrfToken: csrf });
+      setSaved(true);
+      onSaved();
+    } catch { setError(true); }
+    finally { setSaving(false); }
+  }
+  return <div className="mt-4">
+    {saved || learned ? <p role="status" className="flex items-center gap-1 text-sm font-semibold text-primary">
+      <Icon name="check_circle" />Đã học</p> :
+      <button type="button" className="min-h-11 rounded-xl border border-outline-variant px-3 text-sm font-semibold text-primary hover:bg-surface-container"
+        disabled={saving} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Đánh dấu đã học'}</button>}
+    {error && <p role="alert" className="text-sm text-error">Chưa lưu được. Hãy thử lại.</p>}
+  </div>;
+}
+
 export function DictionaryPage() {
+  const { data: session } = useAuthSession();
+  return <DictionaryContent key={session?.user.id ?? 'guest'} />;
+}
+
+function DictionaryContent() {
+  const { data: session } = useAuthSession();
+  const learned = useAdminResource<number[]>('/learning/learned-signs', !!session);
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
@@ -100,7 +134,8 @@ export function DictionaryPage() {
             />
           </form>
           <section className="mt-8" aria-labelledby="sign-list-title"><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">Kho từ vựng</p><h2 id="sign-list-title" className="mt-1 text-3xl font-semibold tracking-[0.01em] text-slate-950 dark:text-white">{query ? `Kết quả cho “${query}”` : 'Khám phá ký hiệu'}</h2></div>{signs && signs.length > 0 && <span role="status" className="text-sm text-slate-500 dark:text-slate-400">{signs.length} kết quả</span>}</div>
-            {loading || error ? <LoadState loading={loading} retry={retry} /> : signs && signs.length > 0 ? <div className="feature-result-grid grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">{signs.map((sign) => <article key={sign.id} className="overflow-hidden rounded-xl border border-slate-200 bg-surface-card p-5 shadow-[0_10px_24px_-22px_rgba(15,23,42,0.4)] dark:border-slate-800 dark:bg-slate-900 sm:p-6"><div className="flex items-start justify-between gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"><Icon name="sign_language" className="text-[23px]" /></span><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{sign.region}</span></div><h3 className="mt-5 text-xl font-semibold text-slate-950 dark:text-white">{sign.label}</h3><p className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">{sign.topic}</p>{sign.description && <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">{sign.description}</p>}{sign.video_url && <video controls playsInline preload="none" className="mt-5 w-full rounded-lg bg-slate-950" src={sign.video_url} aria-label={`Video ký hiệu ${sign.label}`} />}</article>)}</div> : <EmptyState icon="manage_search" title={query ? 'Không tìm thấy ký hiệu' : offset ? 'Không còn ký hiệu' : 'Chưa có ký hiệu'} description={query ? 'Thử tìm bằng từ khóa khác.' : 'Các ký hiệu sẽ xuất hiện tại đây khi được xuất bản.'} />}
+            {loading || error ? <LoadState loading={loading} retry={retry} /> : signs && signs.length > 0 ? <div className="feature-result-grid grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">{signs.map((sign) => <article key={sign.id} className="overflow-hidden rounded-xl border border-slate-200 bg-surface-card p-5 shadow-[0_10px_24px_-22px_rgba(15,23,42,0.4)] dark:border-slate-800 dark:bg-slate-900 sm:p-6"><div className="flex items-start justify-between gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"><Icon name="sign_language" className="text-[23px]" /></span><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{sign.region}</span></div><h3 className="mt-5 text-xl font-semibold text-slate-950 dark:text-white">{sign.label}</h3><p className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">{sign.topic}</p>{sign.description && <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">{sign.description}</p>}{sign.video_url && <video controls playsInline preload="none" className="mt-5 w-full rounded-lg bg-slate-950" src={sign.video_url} aria-label={`Video ký hiệu ${sign.label}`} />}{session && <LearnSignButton key={session.user.id} signId={sign.id} csrf={session.csrf_token} learned={learned.data?.includes(sign.id)} onSaved={learned.refresh} />}</article>)}</div> : <EmptyState icon="manage_search" title={query ? 'Không tìm thấy ký hiệu' : offset ? 'Không còn ký hiệu' : 'Chưa có ký hiệu'} description={query ? 'Thử tìm bằng từ khóa khác.' : 'Các ký hiệu sẽ xuất hiện tại đây khi được xuất bản.'} />}
+            {learned.error && <p role="alert">Chưa tải được tiến độ. <button type="button" className="underline" onClick={learned.refresh}>Thử lại</button></p>}
             {selectedId === null && !loading && !error && signs && <Pagination offset={offset} pageSize={PAGE_SIZE} count={signs.length} onChange={setOffset} />}
           </section>
         </main>

@@ -1,6 +1,6 @@
 import { Camera, Video, FileVideo, FileUp, LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useGestureDetection } from '../../hooks/useGestureDetection';
+import { useGestureDetection, type GesturePrediction } from '../../hooks/useGestureDetection';
 import { Icon } from '../ui/Icon';
 
 type CameraElements = { video: HTMLVideoElement; canvas: HTMLCanvasElement; stream: MediaStream };
@@ -13,6 +13,7 @@ type SignDetectionCameraProps = {
   confidence?: number | null;
   onCameraReady?: (elements: CameraElements) => void;
   onCameraStop?: () => void;
+  onRecognition?: (result: GesturePrediction) => void;
   onDetectionPauseChange?: (paused: boolean) => void;
 };
 
@@ -37,7 +38,7 @@ function getVideoLoadError(file: File) {
   return 'Không thể đọc video đã chọn. Hãy thử video MP4 (H.264/AAC) hoặc WebM khác.';
 }
 
-export function SignDetectionCamera({ mode = 'video', detectedSign = null, confidence = null, onCameraReady, onCameraStop, onDetectionPauseChange }: SignDetectionCameraProps) {
+export function SignDetectionCamera({ mode = 'video', detectedSign = null, confidence = null, onCameraReady, onCameraStop, onDetectionPauseChange, onRecognition }: SignDetectionCameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -59,7 +60,7 @@ export function SignDetectionCamera({ mode = 'video', detectedSign = null, confi
     startDetection,
     stopDetection,
     predictVideoFile,
-  } = useGestureDetection(videoRef, canvasRef);
+  } = useGestureDetection(videoRef, canvasRef, undefined, mode === 'camera' ? onRecognition : undefined);
   const [cameraActive, setCameraActive] = useState(false);
   const [starting, setStarting] = useState(false);
   const [detectionPaused, setDetectionPaused] = useState(false);

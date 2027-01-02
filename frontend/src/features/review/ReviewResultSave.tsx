@@ -1,5 +1,5 @@
 import { useAuthSession } from '../../context/ThemeContext';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SaveLoginLink } from '../learning/Progress';
 import { apiRequest, useAdminResource, type AuthSession } from '../../services/adminApi';
 import type { RoundResult } from './gameLogic';
@@ -25,8 +25,13 @@ export function ReviewResultSave({ result }: { result: RoundResult }) {
     id: crypto.randomUUID(),
     result: { mode: result.mode, score: result.score, correct: result.correct, mistakes: result.mistakes, seconds: Math.floor(result.seconds) },
   }));
-  if (session) return <SaveResult key={session.user.id} round={round} session={session} />;
-  if (loading) return null;
+  const [owner] = useState(session?.user.id);
+  if (!result.correct && !result.mistakes) return null;
+  if (session) {
+    if (owner !== undefined && session.user.id !== owner) return null;
+    return <SaveResult key={session.user.id} round={round} session={session} auto={session.user.id === owner} />;
+  }
+  if (loading || owner !== undefined) return null;
   return <div className="mt-4">
     <SaveLoginLink destination="/on-tap" onContinue={() => {
       try { sessionStorage.setItem(pendingKey, JSON.stringify(round)); } catch { /* Login remains available. */ }
@@ -34,7 +39,7 @@ export function ReviewResultSave({ result }: { result: RoundResult }) {
   </div>;
 }
 
-function SaveResult({ round, session, onSaved }: { round: Pending; session: AuthSession; onSaved?: () => void }) {
+function SaveResult({ round, session, onSaved, auto }: { round: Pending; session: AuthSession; onSaved?: () => void; auto?: boolean }) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
@@ -48,6 +53,13 @@ function SaveResult({ round, session, onSaved }: { round: Pending; session: Auth
     } catch (err) { setError(err instanceof Error ? err.message : 'Không thể lưu kết quả.'); }
     finally { setSaving(false); }
   }
+  const started = useRef(false);
+  useEffect(() => {
+    if (auto && !started.current) {
+      started.current = true;
+      void save();
+    }
+  }, [auto]);
   return <div className="mt-3">
     {saved ? <p role="status">Đã lưu kết quả vào tài khoản.</p> :
       <button type="button" className="review-button" disabled={saving} onClick={() => void save()}>

@@ -1,4 +1,5 @@
 import { refreshNotifications } from '../notifications/Notifications';
+import { FriendBadges } from '../achievements/FriendBadges';
 import { useAuthSession } from '../../context/ThemeContext';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -108,6 +109,7 @@ function Conversation({ contact, session }: { contact: Contact; session: AuthSes
 
   return <section id="friend-conversation" className={panel} aria-label={`Trò chuyện với ${contact.display_name}`}>
     <h2 className="mb-3 text-headline-sm"><ContactName contact={contact} /></h2>
+    <FriendBadges userId={contact.id} />
     {more && <button type="button" className={button} disabled={busy} onClick={() => void older()}>Xem tin nhắn cũ hơn</button>}
     <div ref={conversation} className="mt-3 min-h-40 max-h-[45vh] overflow-auto rounded-xl bg-surface-container-low p-3"
       onScroll={() => {

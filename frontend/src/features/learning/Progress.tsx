@@ -20,6 +20,7 @@ export function takeLearningReturn() {
   try {
     const value = sessionStorage.getItem('vsl-learning-return');
     sessionStorage.removeItem('vsl-learning-return');
+    if (value === '/luyen-tap#camera') return value;
     return value && /^\/(?:on-tap|lo-trinh-hoc-tap(?:\/[\w%.-]+)?)(?:#(?:learning-progress|lesson-\d+-\d+))?$/.test(value)
       && !value.includes('..') ? value : null;
   } catch { return null; }

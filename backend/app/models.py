@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint, false, func, text, true as sa_true
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, false, func, text, true as sa_true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -172,6 +172,44 @@ class ReviewResult(Base):
     mistakes: Mapped[int]
     seconds: Mapped[int]
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CameraResult(Base):
+    __tablename__ = 'camera_results'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'))
+    attempt_id: Mapped[str] = mapped_column(String(36))
+    # Classifier labels are independent of dictionary sign IDs.
+    target_id: Mapped[str | None] = mapped_column(String(32))
+    target_name: Mapped[str | None] = mapped_column(String(160))
+    detected_id: Mapped[str] = mapped_column(String(32))
+    detected_name: Mapped[str] = mapped_column(String(160))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime)
+    __table_args__ = (
+        UniqueConstraint('user_id', 'attempt_id', name='uq_camera_attempt'),
+        Index('ix_camera_user_history', 'user_id', 'id'),
+    )
+
+
+class LearnedSign(Base):
+    __tablename__ = 'learned_signs'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    sign_id: Mapped[int] = mapped_column(ForeignKey('signs.id', ondelete='CASCADE'), primary_key=True)
+    learned_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class EarnedBadge(Base):
+    __tablename__ = 'earned_badges'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), primary_key=True)
+    earned_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class BadgePreferences(Base):
+    __tablename__ = 'badge_preferences'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    share_with_friends: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    pinned: Mapped[str] = mapped_column(String(100), default='')
 
 
 class ReviewSchedule(Base):

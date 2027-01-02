@@ -152,6 +152,10 @@ export async function apiRequest<T>(path: string, { method = 'GET', body, csrfTo
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (response.ok && method !== 'GET' && path.startsWith('/admin/')) clearCatalog();
+  const unlocked = response.headers.get('X-VSL-Unlocked');
+  if (response.ok && unlocked && requestRevision === sessionRevision && !signal?.aborted) {
+    window.dispatchEvent(new CustomEvent('vsl-badges-unlocked', { detail: decodeURIComponent(unlocked) }));
+  }
   if (response.status === 204) return undefined as T;
   const payload = await response.json().catch(() => null) as { detail?: unknown } | null;
   if (response.status === 401 && requestRevision === sessionRevision && path !== '/auth/me' && path !== '/auth/login') notifySessionChanged(null);

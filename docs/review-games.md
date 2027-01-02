@@ -10,7 +10,9 @@ Bộ lọc chủ đề áp dụng trước khi khử nhãn trùng (không phân 
 
 Tạm dừng sẽ khóa điều khiển trò chơi, dừng video và thời gian. Chuyển sang tab khác tự tạm dừng. Video lỗi không mở đáp án hoặc kích hoạt thời gian thử thách. Các hiệu ứng ngắn tôn trọng tùy chọn giảm chuyển động.
 
-Điểm, từ cần ôn thêm và thống kê chỉ tồn tại trong phiên của trang ôn tập. Hiện chưa có API lưu kết quả trò chơi vào tài khoản, và không ghi kết quả vào `localStorage` hay bảng tiến độ. Rời trang hoặc tải lại sẽ bắt đầu phiên mới. Không có dữ liệu ký hiệu mẫu được chèn vào database.
+Khi đã đăng nhập, màn hình kết quả tự lưu lượt có ít nhất một câu trả lời hoặc lần ghép qua `PUT /api/v1/learning/review-results/{round_id}`. Nếu lưu lỗi, người chơi có thể thử lại với cùng mã lượt. Khách có thể đăng nhập rồi xác nhận lưu lượt vừa chơi. Trang ôn tập hiển thị 10 lượt đã lưu gần nhất. Danh sách từ cần ôn thêm và tổng kết phiên chỉ tồn tại trong phiên hiện tại.
+
+Hồ sơ cá nhân tính huy hiệu từ toàn bộ kết quả đã lưu. Các mốc gồm một lượt chơi, 50 cặp ghép đúng, 100 câu Blast đúng, 5 lượt có câu đúng và không mắc lỗi, 500 câu hoặc cặp đúng ở cả ba trò chơi.
 
 ## Kiểm tra logic
 
